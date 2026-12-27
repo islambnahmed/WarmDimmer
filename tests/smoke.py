@@ -186,6 +186,9 @@ def main():
             if tab != "control":
                 getattr(app.window, tab + "_scroll").canvas.yview_moveto(1)
                 shot(app, f"{language}-{tab}-end")
+            else:
+                app.window._show_tab(tab)              # a click on the open tab
+                shot(app, f"{language}-{tab}-clicked")
         app.take_break_now()
         settle(app, 1.2)
         shot(app, f"{language}-break-screen", whole=True)

@@ -639,9 +639,12 @@ class MainWindow:
         except Exception:
             pass
         for k, f in self.tab_frames.items():
-            f.pack_forget()
+            if k != key:
+                f.pack_forget()
             self.tab_buttons[k].configure(fg=MUTED)
-        self.tab_frames[key].pack(fill="both", expand=True)
+        # Taking the visible tab out and putting it back leaves it blank on macOS.
+        if not self.tab_frames[key].winfo_manager():
+            self.tab_frames[key].pack(fill="both", expand=True)
         self.tab_buttons[key].configure(fg=TEXT)
         if key == "settings":
             self._refresh_monitor_list()
