@@ -42,8 +42,11 @@
   "status.displays": "已启用的显示器：{active}/{total}",
   "status.paused": "已暂停",
   "status.limited": "驱动限制了范围：正用叠加层进一步调暗，可在设置中解锁",
+  "status.overlay": "此屏幕不接受颜色更改：改用带色调的叠加层",
+  "status.unsupported": "此桌面环境不允许更改屏幕颜色",
   "status.hotkeys": "部分快捷键注册失败（见设置）",
   "hide_to_tray": "隐藏到托盘",
+  "hide_window": "隐藏窗口",
 
   "time.hm": "{h}小时{m}分",
   "time.ms": "{m}分{s}秒",
@@ -112,6 +115,7 @@
 
   "language.title": "语言",
   "language.auto": "跟随 Windows（{name}）",
+  "language.auto_system": "与系统相同（{name}）",
 
   "hotkeys.title": "快捷键",
   "hotkeys.warmer": "更暖",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "有两个按键",
   "hotkeys.err_unknown": "未知按键 '{key}'",
   "hotkeys.err_no_key": "缺少主按键",
-  "hotkeys.err_no_modifier": "需要修饰键 (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "需要修饰键 ({mods})",
   "hotkeys.err_in_use": "已被其他程序占用",
+  "hotkeys.err_wayland": "请在系统键盘设置中设置",
 
   "ranges.title": "步长与范围",
   "ranges.step_temperature": "色温步长 (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "行为",
   "behaviour.autostart": "随 Windows 启动",
+  "behaviour.autostart_login": "登录时启动",
   "behaviour.minimized": "启动时最小化到托盘",
+  "behaviour.start_hidden": "启动时隐藏窗口",
   "behaviour.close_to_tray": "关闭按钮隐藏到托盘（从托盘菜单退出）",
+  "behaviour.close_hides": "关闭按钮会隐藏窗口（从图标菜单退出）",
 
   "displays.title": "显示器与高级",
   "displays.name": "显示器 {n}",

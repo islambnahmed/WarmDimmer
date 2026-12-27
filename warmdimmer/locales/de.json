@@ -42,8 +42,11 @@
   "status.displays": "Aktive Bildschirme: {active}/{total}",
   "status.paused": "pausiert",
   "status.limited": "Treiber begrenzt den Bereich: Overlay für zusätzliches Dimmen aktiv, in den Einstellungen freischalten",
+  "status.overlay": "dieser Bildschirm nimmt keine Farbänderungen an: stattdessen wird eine getönte Überlagerung verwendet",
+  "status.unsupported": "diese Desktopumgebung erlaubt keine Änderung der Bildschirmfarben",
   "status.hotkeys": "einige Tastenkürzel fehlgeschlagen (siehe Einstellungen)",
   "hide_to_tray": "In den Infobereich",
+  "hide_window": "Fenster ausblenden",
 
   "time.hm": "{h} Std {m} Min",
   "time.ms": "{m} Min {s} s",
@@ -112,6 +115,7 @@
 
   "language.title": "Sprache",
   "language.auto": "Wie Windows ({name})",
+  "language.auto_system": "Wie das System ({name})",
 
   "hotkeys.title": "Tastenkürzel",
   "hotkeys.warmer": "Wärmer",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "zwei Tasten",
   "hotkeys.err_unknown": "unbekannte Taste '{key}'",
   "hotkeys.err_no_key": "keine Haupttaste",
-  "hotkeys.err_no_modifier": "Zusatztaste nötig (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "Zusatztaste nötig ({mods})",
   "hotkeys.err_in_use": "wird bereits von einer anderen App verwendet",
+  "hotkeys.err_wayland": "in den Tastatureinstellungen des Systems festlegen",
 
   "ranges.title": "Schritte & Bereiche",
   "ranges.step_temperature": "Wärmeschritt (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "Verhalten",
   "behaviour.autostart": "Mit Windows starten",
+  "behaviour.autostart_login": "Bei der Anmeldung starten",
   "behaviour.minimized": "Minimiert im Infobereich starten",
+  "behaviour.start_hidden": "Mit ausgeblendetem Fenster starten",
   "behaviour.close_to_tray": "Schließen blendet nur aus (Beenden im Infobereich-Menü)",
+  "behaviour.close_hides": "Schließen blendet das Fenster aus (Beenden über das Symbolmenü)",
 
   "displays.title": "Bildschirme & Erweitert",
   "displays.name": "Bildschirm {n}",

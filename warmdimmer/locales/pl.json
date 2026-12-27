@@ -42,8 +42,11 @@
   "status.displays": "Aktywne ekrany: {active}/{total}",
   "status.paused": "wstrzymano",
   "status.limited": "sterownik ogranicza zakres: dodatkowe przyciemnianie nakładką, odblokuj w Ustawieniach",
+  "status.overlay": "ten ekran nie przyjmuje zmian kolorów: zamiast nich używana jest barwna nakładka",
+  "status.unsupported": "to środowisko nie pozwala zmieniać kolorów ekranu",
   "status.hotkeys": "niektóre skróty nie działają (zobacz Ustawienia)",
   "hide_to_tray": "Ukryj w zasobniku",
+  "hide_window": "Ukryj okno",
 
   "time.hm": "{h} godz. {m} min",
   "time.ms": "{m} min {s} s",
@@ -112,6 +115,7 @@
 
   "language.title": "Język",
   "language.auto": "Taki jak w Windows ({name})",
+  "language.auto_system": "Jak w systemie ({name})",
 
   "hotkeys.title": "Skróty klawiszowe",
   "hotkeys.warmer": "Cieplej",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "dwa klawisze",
   "hotkeys.err_unknown": "nieznany klawisz '{key}'",
   "hotkeys.err_no_key": "brak klawisza głównego",
-  "hotkeys.err_no_modifier": "wymaga modyfikatora (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "wymaga modyfikatora ({mods})",
   "hotkeys.err_in_use": "używany już przez inną aplikację",
+  "hotkeys.err_wayland": "ustaw w systemowych ustawieniach klawiatury",
 
   "ranges.title": "Kroki i zakresy",
   "ranges.step_temperature": "Krok ciepła (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "Zachowanie",
   "behaviour.autostart": "Uruchamiaj z systemem Windows",
+  "behaviour.autostart_login": "Uruchamiaj przy logowaniu",
   "behaviour.minimized": "Uruchamiaj zminimalizowany w zasobniku",
+  "behaviour.start_hidden": "Uruchamiaj z ukrytym oknem",
   "behaviour.close_to_tray": "Przycisk zamykania ukrywa okno (Zakończ w menu zasobnika)",
+  "behaviour.close_hides": "Przycisk zamykania ukrywa okno (wyjście z menu ikony)",
 
   "displays.title": "Ekrany i zaawansowane",
   "displays.name": "Ekran {n}",

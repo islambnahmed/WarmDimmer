@@ -1,83 +1,19 @@
 """
-Per-monitor gamma-ramp control through GDI (SetDeviceGammaRamp).
+Per-monitor gamma ramps: the colour maths, and a controller that remembers and
+restores what was there.
 
 This is the same hardware path used by f.lux / CareUEyes: the video card's
 lookup table is rewritten so the change applies to everything on screen
-(games, video, fullscreen apps) with zero overlay cost.
+(games, video, fullscreen apps) with zero overlay cost.  How a ramp reaches
+the card is up to platforms/.
 """
 import ctypes
-import ctypes.wintypes as wt
 import math
 import threading
-from dataclasses import dataclass
 
-from .i18n import t
-
-gdi32 = ctypes.windll.gdi32
-user32 = ctypes.windll.user32
-
-# explicit signatures: essential on 64-bit so handles are not truncated
-gdi32.CreateDCW.restype = ctypes.c_void_p
-gdi32.CreateDCW.argtypes = [wt.LPCWSTR, wt.LPCWSTR, wt.LPCWSTR, ctypes.c_void_p]
-gdi32.DeleteDC.argtypes = [ctypes.c_void_p]
-gdi32.GetDeviceGammaRamp.restype = wt.BOOL
-gdi32.GetDeviceGammaRamp.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-gdi32.SetDeviceGammaRamp.restype = wt.BOOL
-gdi32.SetDeviceGammaRamp.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+from .platforms import system
 
 RAMP = ctypes.c_ushort * 768  # R[256] G[256] B[256]
-
-MONITORINFOF_PRIMARY = 1
-
-
-class MONITORINFOEXW(ctypes.Structure):
-    _fields_ = [
-        ("cbSize", wt.DWORD),
-        ("rcMonitor", wt.RECT),
-        ("rcWork", wt.RECT),
-        ("dwFlags", wt.DWORD),
-        ("szDevice", wt.WCHAR * 32),
-    ]
-
-
-MONITORENUMPROC = ctypes.WINFUNCTYPE(
-    wt.BOOL, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(wt.RECT), wt.LPARAM
-)
-user32.EnumDisplayMonitors.argtypes = [ctypes.c_void_p, ctypes.c_void_p, MONITORENUMPROC, wt.LPARAM]
-user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-
-
-@dataclass(frozen=True)
-class Monitor:
-    device: str            # e.g. \\.\DISPLAY1
-    rect: tuple            # (x, y, w, h) in physical pixels
-    primary: bool
-
-    @property
-    def label(self):
-        n = self.device.rsplit("DISPLAY", 1)[-1]
-        return t("displays.primary" if self.primary else "displays.name", n=n)
-
-
-def enumerate_monitors():
-    """Return active monitors with their device names and physical rects."""
-    found = []
-
-    def _cb(hmon, hdc, prect, lparam):
-        mi = MONITORINFOEXW()
-        mi.cbSize = ctypes.sizeof(mi)
-        if user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
-            r = mi.rcMonitor
-            found.append(Monitor(
-                device=mi.szDevice,
-                rect=(r.left, r.top, r.right - r.left, r.bottom - r.top),
-                primary=bool(mi.dwFlags & MONITORINFOF_PRIMARY),
-            ))
-        return True
-
-    user32.EnumDisplayMonitors(None, None, MONITORENUMPROC(_cb), 0)
-    found.sort(key=lambda m: (not m.primary, m.device))
-    return found
 
 
 # ---------------------------------------------------------------- colour maths
@@ -117,15 +53,19 @@ def temperature_hex(kelvin):
     return "#%02x%02x%02x" % tuple(int(min(1.0, c) * 255) for c in (r, g, b))
 
 
-def build_ramp(kelvin, brightness):
-    """Linear ramp scaled by colour temperature and brightness (0..1)."""
+def build_ramp(kelvin, brightness, base=None):
+    """
+    Ramp scaled by colour temperature and brightness (0..1): a straight line,
+    or `base` when that holds a colour profile worth keeping.
+    """
     mult = temperature_multipliers(kelvin)
     ramp = RAMP()
     for c in range(3):
-        scale = mult[c] * brightness * 65535.0 / 255.0
-        base = c * 256
+        scale = mult[c] * brightness
+        start = c * 256
         for i in range(256):
-            ramp[base + i] = int(min(65535.0, max(0.0, i * scale + 0.5)))
+            full = i * 65535.0 / 255.0 if base is None else base[start + i]
+            ramp[start + i] = int(min(65535.0, max(0.0, full * scale + 0.5)))
     return ramp
 
 
@@ -141,27 +81,24 @@ def blend_ramps(a, b, f):
     return out
 
 
+def overlay_tint(kelvin, brightness):
+    """
+    (alpha, colour) of an overlay standing in for a screen that takes no ramps.
+
+    An overlay can only blend towards one colour, which lifts dark pixels as
+    it warms bright ones.  Half the requested warmth keeps black text black
+    enough to read; the brightness is honoured in full.
+    """
+    want = [(1 - (1 - m) * 0.5) * brightness for m in temperature_multipliers(kelvin)]
+    alpha = 1.0 - min(want)
+    if alpha < 0.005:
+        return 0.0, "#000000"
+    # white * (1 - alpha) + colour * alpha == want
+    color = [max(0.0, min(1.0, (w - (1 - alpha)) / alpha)) for w in want]
+    return alpha, "#%02x%02x%02x" % tuple(int(c * 255 + 0.5) for c in color)
+
+
 # ------------------------------------------------------------------- devices
-def _with_dc(device, fn):
-    hdc = gdi32.CreateDCW(device, device, None, None)
-    if not hdc:
-        return None
-    try:
-        return fn(hdc)
-    finally:
-        gdi32.DeleteDC(hdc)
-
-
-def get_ramp(device):
-    ramp = RAMP()
-    ok = _with_dc(device, lambda hdc: gdi32.GetDeviceGammaRamp(hdc, ctypes.byref(ramp)))
-    return ramp if ok else None
-
-
-def set_ramp(device, ramp):
-    return bool(_with_dc(device, lambda hdc: gdi32.SetDeviceGammaRamp(hdc, ctypes.byref(ramp))))
-
-
 def ramp_is_identity(ramp, tolerance=600):
     ident = identity_ramp()
     return all(abs(ramp[i] - ident[i]) <= tolerance for i in range(768))
@@ -179,7 +116,7 @@ class GammaController:
     """
 
     def __init__(self):
-        self.monitors = enumerate_monitors()
+        self.monitors = system.enumerate_monitors()
         self.originals = {}
         # The user's explicit "leave this screen alone" choices.  Kept as the
         # source of truth rather than a set of currently-enabled devices, so a
@@ -187,6 +124,7 @@ class GammaController:
         self.disabled_devices = set()
         self._identity = identity_ramp()
         self.limited = False  # True when the driver clamped our last request
+        self.refused = set()  # devices that take no ramp at all, last request
         self._last_set = {}     # device -> (kelvin, brightness) last pushed
         self._last_factor = {}  # device -> how much of it the driver accepted
         self._clamp_factor = {}  # device -> last blend a clamped driver allowed
@@ -207,8 +145,8 @@ class GammaController:
         for m in self.monitors:
             if m.device in self.originals:
                 continue
-            current = get_ramp(m.device)
-            if current is None or not ramp_is_identity(current):
+            current = system.get_ramp(m.device)
+            if current is None or not (system.KEEPS_CALIBRATION or ramp_is_identity(current)):
                 # Either unreadable, or a leftover from a previous crash:
                 # identity is the safest restore target.
                 current = identity_ramp()
@@ -221,7 +159,7 @@ class GammaController:
         rectangles, so comparing device names alone would leave it covering
         the wrong part of the screen after a mode switch.
         """
-        new = enumerate_monitors()
+        new = system.enumerate_monitors()
         before = [(m.device, m.rect) for m in self.monitors]
         after = [(m.device, m.rect) for m in new]
         if before == after:
@@ -237,7 +175,9 @@ class GammaController:
 
     def restore(self):
         for m in self.monitors:
-            set_ramp(m.device, self.originals.get(m.device, self._identity))
+            if system.gamma_supported(m.device):
+                system.set_ramp(m.device, self.originals.get(m.device, self._identity))
+        system.after_restore()
         self._last_set.clear()
         self._last_factor.clear()
 
@@ -255,9 +195,14 @@ class GammaController:
         target = None
         worst = 1.0
         limited = False
+        self.refused = set()
         for m in self.monitors:
             dev = m.device
             want = None if (dev in self.disabled_devices or neutral) else (kelvin, brightness)
+            if not system.gamma_supported(dev):
+                if want is not None:
+                    self.refused.add(dev)
+                continue
             if not force and self._last_set.get(dev, "?") == want:
                 # Nothing to push, but this device still has a say in the
                 # result: reporting 1.0 here would drop the overlay that is
@@ -270,12 +215,14 @@ class GammaController:
                 # Off, or a screen the user excluded: put back the ramp this
                 # machine actually had, which on a calibrated monitor is its
                 # colour profile and not a synthetic straight line.
-                set_ramp(dev, self.originals.get(dev, self._identity))
+                system.set_ramp(dev, self.originals.get(dev, self._identity))
                 self._last_factor[dev] = 1.0
                 continue
-            if target is None:
+            if system.KEEPS_CALIBRATION:
+                target = build_ramp(kelvin, brightness, self.originals.get(dev))
+            elif target is None:
                 target = build_ramp(kelvin, brightness)
-            if set_ramp(dev, target):
+            if system.set_ramp(dev, target):
                 self._last_factor[dev] = 1.0
                 continue
 
@@ -296,16 +243,16 @@ class GammaController:
         SetDeviceGammaRamp calls (~150 ms) into one.
         """
         cached = self._clamp_factor.get(device)
-        if cached is not None and set_ramp(device, blend_ramps(self._identity, target, cached)):
+        if cached is not None and system.set_ramp(device, blend_ramps(self._identity, target, cached)):
             return cached
         lo, hi, best = 0.0, 1.0, 0.0
         for _ in range(7):
             mid = (lo + hi) / 2
-            if set_ramp(device, blend_ramps(self._identity, target, mid)):
+            if system.set_ramp(device, blend_ramps(self._identity, target, mid)):
                 best, lo = mid, mid
             else:
                 hi = mid
-        set_ramp(device, blend_ramps(self._identity, target, best))
+        system.set_ramp(device, blend_ramps(self._identity, target, best))
         self._clamp_factor[device] = best
         return best
 
@@ -320,7 +267,7 @@ class GammaWorker:
 
     def __init__(self, controller, on_result=None):
         self.ctl = controller
-        self.on_result = on_result      # (target, factor, limited), worker thread
+        self.on_result = on_result      # (target, factor, limited, refused), worker thread
         self._lock = threading.Lock()   # guards all controller access
         self._slot_lock = threading.Lock()
         self._wake = threading.Event()
@@ -363,12 +310,12 @@ class GammaWorker:
             try:
                 with self._lock:
                     factor = self.ctl.apply(target[0], target[1], force=force)
-                    limited = self.ctl.limited
+                    limited, refused = self.ctl.limited, frozenset(self.ctl.refused)
             except Exception:
                 continue
             if self.on_result:
                 try:
-                    self.on_result(target, factor, limited)
+                    self.on_result(target, factor, limited, refused)
                 except Exception:
                     pass
 
@@ -376,23 +323,3 @@ class GammaWorker:
         self._stop = True
         self._wake.set()
         self._thread.join(2.0)
-
-
-# --------------------------------------------------------------- registry
-def gamma_range_unlocked():
-    import winreg
-    try:
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
-                            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ICM") as k:
-            val, _ = winreg.QueryValueEx(k, "GdiIcmGammaRange")
-            return int(val) == 256
-    except OSError:
-        return False
-
-
-def request_gamma_unlock():
-    """Elevate and write GdiIcmGammaRange=256 (takes effect after sign-out/restart)."""
-    cmd = (r'add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ICM" '
-           r'/v GdiIcmGammaRange /t REG_DWORD /d 256 /f')
-    rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", "reg.exe", cmd, None, 0)
-    return rc > 32

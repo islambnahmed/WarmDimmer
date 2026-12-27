@@ -1,12 +1,12 @@
-"""System tray icon (pystray).  All callbacks post to the app queue."""
-import threading
-
-import pystray
+"""System tray icon.  All callbacks post to the app queue."""
 from PIL import Image, ImageDraw
 
 from . import APP_NAME
 from .gamma import temperature_hex
 from .i18n import preset_name, t
+from .platforms import system
+
+pystray = system.tray_backend()
 
 
 def _hex_to_rgb(h):
@@ -39,7 +39,6 @@ class Tray:
         self.get_presets = get_presets
         self.get_break = get_break or (lambda: None)
         self.icon = None
-        self._thread = None
         self._last_key = None
 
     # -- menu ------------------------------------------------------------
@@ -76,8 +75,13 @@ class Tray:
     # -- lifecycle -------------------------------------------------------
     def start(self):
         self.icon = pystray.Icon(APP_NAME, self._image(), self._title(), self._menu())
-        self._thread = threading.Thread(target=self.icon.run, name="tray", daemon=True)
-        self._thread.start()
+        system.start_tray(self.icon)
+
+    @property
+    def available(self):
+        """False when nothing on this desktop shows tray icons, in which case
+        a hidden window could not be brought back."""
+        return bool(self.icon) and getattr(self.icon, "available", True)
 
     def refresh(self, rebuild_menu=False):
         """Redraw the icon, but skip it when nothing visible changed.
@@ -105,14 +109,14 @@ class Tray:
     def notify(self, text):
         if self.icon:
             try:
-                self.icon.notify(text, APP_NAME)
+                system.notify(self.icon, text, APP_NAME)
             except Exception:
                 pass
 
     def stop(self):
         if self.icon:
             try:
-                self.icon.stop()
+                system.stop_tray(self.icon)
             except Exception:
                 pass
             self.icon = None

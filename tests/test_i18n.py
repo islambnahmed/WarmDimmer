@@ -4,6 +4,7 @@ import os
 import re
 import sys
 import unittest
+from unittest import mock
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
@@ -47,7 +48,10 @@ class Translations(unittest.TestCase):
         for name in os.listdir(folder):
             if name.endswith(".py"):
                 with open(os.path.join(folder, name), encoding="utf-8") as f:
-                    used |= set(re.findall(r'\bt\("([\w.]+)"[,)]', f.read()))
+                    code = f.read()
+                used |= set(re.findall(r'\bt\("([\w.]+)"[,)]', code))
+                for pair in re.findall(r'\bos_text\("([\w.]+)", "([\w.]+)"', code):
+                    used |= set(pair)
         self.assertGreater(len(used), 80)
         self.assertEqual(used - set(reference), set())
 
@@ -80,6 +84,10 @@ class Behaviour(unittest.TestCase):
 
     def test_arabic_lines_are_wrapped_then_marked(self):
         i18n.set_language("ar")
+        # as on Windows and macOS; Linux gets pictures of the text instead
+        patch = mock.patch.object(i18n.system, "DRAWS_OWN_TEXT", False)
+        patch.start()
+        self.addCleanup(patch.stop)
         out = i18n.layout("كل عشرين دقيقة راحة", len, 11).split("\n")
         self.assertEqual(len(out), 2)
         for line in out:

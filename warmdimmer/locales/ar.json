@@ -42,8 +42,11 @@
   "status.displays": "الشاشات النشطة: {active}/{total}",
   "status.paused": "متوقف مؤقتًا",
   "status.limited": "برنامج تشغيل الشاشة يحدّ من المدى: تُستخدم طبقة شفافة للتعتيم الإضافي، افتح المدى من الإعدادات",
+  "status.overlay": "هذه الشاشة لا تقبل تغيير الألوان: تُستخدم طبقة ملونة شفافة بدلًا منه",
+  "status.unsupported": "سطح المكتب هذا لا يسمح بتغيير ألوان الشاشة",
   "status.hotkeys": "بعض الاختصارات لم تعمل (راجع الإعدادات)",
   "hide_to_tray": "إخفاء",
+  "hide_window": "إخفاء النافذة",
 
   "time.hm": "{h} س {m} د",
   "time.ms": "{m} د {s} ث",
@@ -112,6 +115,7 @@
 
   "language.title": "اللغة",
   "language.auto": "مثل ويندوز ({name})",
+  "language.auto_system": "مثل لغة النظام ({name})",
 
   "hotkeys.title": "اختصارات لوحة المفاتيح",
   "hotkeys.warmer": "أدفأ",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "مفتاحان",
   "hotkeys.err_unknown": "مفتاح غير معروف '{key}'",
   "hotkeys.err_no_key": "لا يوجد مفتاح أساسي",
-  "hotkeys.err_no_modifier": "يحتاج إلى مفتاح مساعد (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "يحتاج إلى مفتاح مساعد ({mods})",
   "hotkeys.err_in_use": "مستخدم في برنامج آخر",
+  "hotkeys.err_wayland": "اضبطه من إعدادات لوحة المفاتيح في النظام",
 
   "ranges.title": "الخطوات والحدود",
   "ranges.step_temperature": "خطوة الدفء (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "السلوك",
   "behaviour.autostart": "التشغيل مع ويندوز",
+  "behaviour.autostart_login": "التشغيل عند تسجيل الدخول",
   "behaviour.minimized": "البدء مخفيًا بجوار الساعة",
+  "behaviour.start_hidden": "البدء والنافذة مخفية",
   "behaviour.close_to_tray": "زر الإغلاق يُخفي النافذة (الخروج من قائمة الأيقونة)",
+  "behaviour.close_hides": "زر الإغلاق يُخفي النافذة (الخروج من قائمة الأيقونة)",
 
   "displays.title": "الشاشات والخيارات المتقدمة",
   "displays.name": "الشاشة {n}",

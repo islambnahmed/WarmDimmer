@@ -7,11 +7,12 @@ and it never takes focus away from what you were typing into - it is a
 reminder, not a lock screen.
 """
 import tkinter as tk
-from tkinter import font as tkfont
 
 from . import i18n
 from .breaks import format_left
 from .i18n import t
+from .platforms import system
+from .textdraw import CanvasText, measure
 
 BG = "#0d0f13"
 TEXT = "#eceef2"
@@ -50,6 +51,7 @@ class BreakScreen:
             if i == 0:
                 self._build(top, w, h, message)
             top.bind("<Escape>", lambda e: self.on_skip())
+            system.prepare_break_window(top)
             self.windows.append(top)
         # Without focus the Escape binding can never fire, and the prompt would
         # advertise a key that does nothing.  A break is the one moment the app
@@ -71,37 +73,32 @@ class BreakScreen:
         c.create_oval(cx - r, cy - r, cx + r, cy + r, outline=RING_BG, width=self.px(9))
         self.arc = c.create_arc(cx - r, cy - r, cx + r, cy + r, start=90, extent=-359.9,
                                 style="arc", outline=ACCENT, width=self.px(9))
-        self.count = c.create_text(cx, cy, text="", fill=TEXT,
-                                   font=(family, self.px(30), "bold"))
-        c.create_text(cx, cy + r + self.px(46), text=i18n.embed(message), fill=TEXT,
-                      font=(family, self.px(17)))
-        c.create_text(cx, cy + r + self.px(78),
-                      text=i18n.embed(t("break.advice")),
-                      fill=MUTED, font=(family, self.px(11)))
+        self.count = CanvasText(c, cx, cy, "", (family, self.px(30), "bold"), TEXT)
+        CanvasText.keep(c, cx, cy + r + self.px(46), message, (family, self.px(17)), TEXT)
+        CanvasText.keep(c, cx, cy + r + self.px(78), t("break.advice"), (family, self.px(11)), MUTED)
 
         by = cy + r + self.px(126)
         font = (family, self.px(11), "bold")
         labels = [(t("break.skip"), self.on_skip), (t("break.postpone"), self.on_postpone)]
-        bw = max([self.px(150)] + [tkfont.Font(root=top, font=font).measure(text) + self.px(32)
+        bw = max([self.px(150)] + [measure(top, text, font) + self.px(32)
                                    for text, _ in labels])
         offset = (bw + self.px(26)) / 2
         for (text, command), side in zip(labels, (1, -1) if i18n.is_rtl() else (-1, 1)):
             self._button(c, cx + side * offset, by, text, command, bw, font)
-        c.create_text(cx, by + self.px(52), text=i18n.embed(t("break.esc")),
-                      fill=MUTED, font=(family, self.px(9)))
+        CanvasText.keep(c, cx, by + self.px(52), t("break.esc"), (family, self.px(9)), MUTED)
 
     def _button(self, c, x, y, label, command, w, font):
         h = self.px(38)
         rect = c.create_rectangle(x - w / 2, y - h / 2, x + w / 2, y + h / 2,
                                   fill=RING_BG, outline=RING_BG)
-        text = c.create_text(x, y, text=i18n.embed(label), fill=TEXT, font=font)
-        for item in (rect, text):
+        text = CanvasText.keep(c, x, y, label, font, TEXT)
+        for item in (rect, *text.items):
             c.tag_bind(item, "<Button-1>", lambda e: command())
             c.tag_bind(item, "<Enter>", lambda e: (c.itemconfigure(rect, fill=ACCENT, outline=ACCENT),
-                                                   c.itemconfigure(text, fill="#1a1206"),
+                                                   text.fill("#1a1206"),
                                                    c.configure(cursor="hand2")))
             c.tag_bind(item, "<Leave>", lambda e: (c.itemconfigure(rect, fill=RING_BG, outline=RING_BG),
-                                                   c.itemconfigure(text, fill=TEXT),
+                                                   text.fill(TEXT),
                                                    c.configure(cursor="")))
 
     def _fade(self, start, end, step=0):
@@ -121,7 +118,7 @@ class BreakScreen:
         if not self.visible or self.canvas is None:
             return
         try:
-            self.canvas.itemconfigure(self.count, text=i18n.embed(format_left(seconds_left)))
+            self.count.set(format_left(seconds_left))
             frac = max(0.0, min(1.0, seconds_left / self.total))
             self.canvas.itemconfigure(self.arc, extent=-359.9 * frac)
             for top in self.windows:

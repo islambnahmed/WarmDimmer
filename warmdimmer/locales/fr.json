@@ -42,8 +42,11 @@
   "status.displays": "Écrans actifs : {active}/{total}",
   "status.paused": "en pause",
   "status.limited": "le pilote limite la plage : un calque assombrit davantage, à déverrouiller dans Réglages",
+  "status.overlay": "cet écran n'accepte pas les changements de couleur : un calque teinté est utilisé à la place",
+  "status.unsupported": "ce bureau ne permet pas de modifier les couleurs de l'écran",
   "status.hotkeys": "certains raccourcis ont échoué (voir Réglages)",
   "hide_to_tray": "Masquer",
+  "hide_window": "Masquer la fenêtre",
 
   "time.hm": "{h} h {m} min",
   "time.ms": "{m} min {s} s",
@@ -112,6 +115,7 @@
 
   "language.title": "Langue",
   "language.auto": "Comme Windows ({name})",
+  "language.auto_system": "Comme le système ({name})",
 
   "hotkeys.title": "Raccourcis clavier",
   "hotkeys.warmer": "Plus chaud",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "deux touches",
   "hotkeys.err_unknown": "touche inconnue '{key}'",
   "hotkeys.err_no_key": "aucune touche principale",
-  "hotkeys.err_no_modifier": "il faut un modificateur (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "il faut un modificateur ({mods})",
   "hotkeys.err_in_use": "déjà utilisé par une autre application",
+  "hotkeys.err_wayland": "à définir dans les réglages clavier du système",
 
   "ranges.title": "Pas et plages",
   "ranges.step_temperature": "Pas de chaleur (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "Comportement",
   "behaviour.autostart": "Démarrer avec Windows",
+  "behaviour.autostart_login": "Lancer à l'ouverture de session",
   "behaviour.minimized": "Démarrer réduit dans la zone de notification",
+  "behaviour.start_hidden": "Démarrer avec la fenêtre masquée",
   "behaviour.close_to_tray": "Fermer masque la fenêtre (Quitter via l’icône)",
+  "behaviour.close_hides": "Le bouton de fermeture masque la fenêtre (quitter depuis le menu de l'icône)",
 
   "displays.title": "Écrans et options avancées",
   "displays.name": "Écran {n}",

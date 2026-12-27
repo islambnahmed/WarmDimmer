@@ -1,20 +1,21 @@
 """Tkinter main window: dark, compact, two controls, presets, settings."""
 import copy
-import ctypes
-import os
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
 
 from PIL import ImageTk
 
-from . import APP_NAME, __version__, i18n
-from . import textclarity as tc
+from . import APP_NAME, __version__, i18n, textdraw
 from .breaks import DUE, format_left
 from .config import APP_DIR
 from .gamma import temperature_hex
 from .i18n import t
+from .platforms import system
 from .tray import make_icon_image
+
+if system.HAS_TEXT_TAB:
+    from . import textclarity as tc
 
 # ------------------------------------------------------------------ theme
 BG = "#121419"
@@ -59,14 +60,9 @@ def gap(start, end):
     return (end, start) if i18n.is_rtl() else (start, end)
 
 
-def _dpi_scale():
-    try:
-        return ctypes.windll.user32.GetDpiForSystem() / 96.0
-    except Exception:
-        return 1.0
-
-
-S = _dpi_scale()
+S = system.ui_scale()
+ON_WINDOWS = system.NAME == "windows"
+RIGHT_CLICK = ("<Button-2>", "<Control-Button-1>") if system.NAME == "mac" else ("<Button-3>",)
 
 
 def px(n):
@@ -82,18 +78,28 @@ class _Localised:
     are ordered and wrapped properly wherever the text is set."""
 
     def __init__(self, master=None, **kw):
-        self._raw = kw.pop("text", "")
+        self._raw, self._picture = kw.pop("text", ""), None
         super().__init__(master, **kw)
         self.configure(text=self._raw)
 
     def configure(self, cnf=None, **kw):
         if "text" in kw:
             self._raw = kw["text"]
-        if "text" in kw or "font" in kw or "wraplength" in kw:
-            wrap = int(str(kw.get("wraplength", self.cget("wraplength"))))
-            font = kw.get("font", self.cget("font"))
-            kw["text"] = i18n.layout(
-                self._raw, lambda s: tkfont.Font(root=self, font=font).measure(s), wrap)
+        redraw = kw.keys() & {"text", "font", "wraplength"}
+        if redraw or (self._picture and kw.keys() & {"fg", "state", "disabledforeground"}):
+            def now(option):
+                return kw.get(option, self.cget(option))
+            font = now("font")
+            text = i18n.layout(self._raw, lambda s: textdraw.measure(self, s, font),
+                               int(str(now("wraplength"))))
+            color = now("disabledforeground" if str(now("state")) == "disabled" else "fg")
+            before = self._picture
+            self._picture = textdraw.picture(self, text, font, str(color) or MUTED,
+                                             str(now("justify")),
+                                             tuple(int(self.winfo_fpixels(now(side))) for side in ("padx", "pady")))
+            kw["text"] = "" if self._picture else text
+            if self._picture or before:
+                kw["image"] = self._picture or ""
         return super().configure(cnf, **kw)
 
     config = configure
@@ -103,12 +109,66 @@ class Label(_Localised, tk.Label):
     pass
 
 
-class Button(_Localised, tk.Button):
-    pass
+class _NativeButton(_Localised, tk.Button):
+    if system.NAME == "linux":
+        def __init__(self, master=None, **kw):      # no light frame around each one
+            super().__init__(master, highlightthickness=0, **kw)
+
+
+class _LabelButton(Label):
+    """macOS paints its own button over whatever colours it is given."""
+
+    def __init__(self, master=None, command=None, **kw):
+        self._command = command
+        super().__init__(master, **kw)
+        self.bind("<Enter>", lambda e: self._hover("active"))
+        self.bind("<Leave>", lambda e: self._hover("normal"))
+        self.bind("<ButtonRelease-1>", self._released)
+
+    def configure(self, cnf=None, **kw):
+        if "command" in kw:
+            self._command = kw.pop("command")
+        return super().configure(cnf, **kw)
+
+    config = configure
+
+    def _hover(self, state):
+        if str(self.cget("state")) != "disabled":
+            self.configure(state=state)
+
+    def _released(self, e):
+        if 0 <= e.x < self.winfo_width() and 0 <= e.y < self.winfo_height():
+            self.invoke()
+
+    def invoke(self):
+        if self._command and str(self.cget("state")) != "disabled":
+            self._command()
+
+
+Button = _LabelButton if system.NAME == "mac" else _NativeButton
 
 
 class Checkbutton(_Localised, tk.Checkbutton):
     pass
+
+
+def os_text(windows, elsewhere, **values):
+    """For the few strings that name Windows or describe its tray."""
+    return t(windows if ON_WINDOWS else elsewhere, **values)
+
+
+def on_wheel(bind, turn):
+    """bind is widget.bind or bind_all; turn gets +1 per notch up, -1 down."""
+    if system.NAME == "linux":
+        bind("<Button-4>", lambda e: turn(1))
+        bind("<Button-5>", lambda e: turn(-1))
+    else:
+        bind("<MouseWheel>", lambda e: turn(1 if e.delta > 0 else -1))
+
+
+def off_wheel(unbind_all):
+    for event in ("<MouseWheel>",) + (("<Button-4>", "<Button-5>") if system.NAME == "linux" else ()):
+        unbind_all(event)
 
 
 class Slider(tk.Canvas):
@@ -128,7 +188,7 @@ class Slider(tk.Canvas):
         self.bind("<Button-1>", self._press)
         self.bind("<B1-Motion>", self._drag)
         self.bind("<ButtonRelease-1>", lambda e: setattr(self, "_dragging", False))
-        self.bind("<MouseWheel>", self._wheel)
+        on_wheel(self.bind, self._nudge)
         self.rtl = i18n.is_rtl()         # runs from the right, like the text
         self.bind("<Left>", lambda e: self._nudge(+1 if self.rtl else -1))
         self.bind("<Right>", lambda e: self._nudge(-1 if self.rtl else +1))
@@ -175,9 +235,6 @@ class Slider(tk.Canvas):
     def _drag(self, e):
         if self._dragging:
             self.set(self._value_from_x(e.x), fire=True)
-
-    def _wheel(self, e):
-        self._nudge(1 if e.delta > 0 else -1)
 
     def _nudge(self, d):
         sign = 1 if self.to >= self.from_ else -1
@@ -286,20 +343,6 @@ class Segmented(tk.Frame):
                             fg="#1a1206" if on else TEXT, cursor="hand2")
 
 
-def dark_title_bar(window):
-    """Ask DWM for a dark title bar (Windows 10 20H1+; falls back to older attribute)."""
-    try:
-        window.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
-        value = ctypes.c_int(1)
-        for attr in (20, 19):
-            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(value),
-                                                          ctypes.sizeof(value)) == 0:
-                break
-    except Exception:
-        pass
-
-
 class ScrollFrame(tk.Frame):
     """Vertical scroll container; put content in .inner"""
 
@@ -321,11 +364,11 @@ class ScrollFrame(tk.Frame):
         self.canvas.configure(yscrollcommand=self.vbar.set)
         self.vbar.pack(side=END, fill="y")
         self.canvas.pack(side=START, fill="both", expand=True)
-        self.canvas.bind("<Enter>", lambda e: self.canvas.bind_all("<MouseWheel>", self._wheel))
-        self.canvas.bind("<Leave>", lambda e: self.canvas.unbind_all("<MouseWheel>"))
+        self.canvas.bind("<Enter>", lambda e: on_wheel(self.canvas.bind_all, self._wheel))
+        self.canvas.bind("<Leave>", lambda e: off_wheel(self.canvas.unbind_all))
 
-    def _wheel(self, e):
-        self.canvas.yview_scroll(-1 if e.delta > 0 else 1, "units")
+    def _wheel(self, notches):
+        self.canvas.yview_scroll(-notches, "units")
 
 
 def field_grid(master, labels, field_chars, spin=True):
@@ -338,8 +381,7 @@ def field_grid(master, labels, field_chars, spin=True):
     grid = tk.Frame(master, bg=PANEL)
     grid.pack(fill="x")
     field = tkfont.Font(root=master, font=FONT).measure("0") * field_chars + px(20 if spin else 4)
-    measure = tkfont.Font(root=master, font=FONT_S).measure
-    widest = max(measure(text) for text in labels) + px(4)
+    widest = max(textdraw.measure(master, text, FONT_S) for text in labels) + px(4)
     pairs = 2 if 2 * (widest + field + px(10)) <= BODY_WIDTH else 1
     per_column = -(-len(labels) // pairs)
     order = list(range(pairs * 2))
@@ -408,10 +450,34 @@ def card(parent, title, right_widget_factory=None, toggle_command=None, toggle_v
 
 def dark_entry(master, textvariable=None, width=18, prose=False):
     """prose is for words in the user's language, as opposed to key names."""
-    return tk.Entry(master, textvariable=textvariable, width=width,
-                    justify=START if prose else "left", bg=PANEL2, fg=TEXT,
-                    insertbackground=TEXT, relief="flat", font=FONT,
-                    highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT)
+    entry = tk.Entry(master, textvariable=textvariable, width=width,
+                     justify=START if prose else "left", bg=PANEL2, fg=TEXT,
+                     insertbackground=TEXT, relief="flat", font=FONT,
+                     highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT)
+    if prose and system.DRAWS_OWN_TEXT:
+        _show_drawn(entry, textvariable)
+    return entry
+
+
+def _show_drawn(entry, variable):
+    """Cover the box with properly drawn text whenever it is not being edited."""
+    cover = Label(entry, bg=PANEL2, fg=TEXT, font=FONT, anchor=W, cursor="xterm")
+
+    def refresh(*_):
+        if not entry.winfo_exists():
+            return
+        if i18n.needs_drawing(variable.get()) and entry.focus_get() is not entry:
+            cover.configure(text=variable.get())
+            cover.place(relwidth=1, relheight=1)
+        else:
+            cover.place_forget()
+
+    cover.bind("<Button-1>", lambda e: entry.focus_set())
+    entry.bind("<FocusIn>", lambda e: cover.place_forget())
+    entry.bind("<FocusOut>", lambda e: entry.after_idle(refresh))
+    trace = variable.trace_add("write", refresh)
+    entry.bind("<Destroy>", lambda e: variable.trace_remove("write", trace) if e.widget is entry else None)
+    refresh()
 
 
 def dark_spin(master, textvariable, from_, to, inc=1, width=7):
@@ -461,7 +527,7 @@ class TextPrompt(tk.Toplevel):
         flat_button(row, t("cancel"), self.destroy, small=True).pack(side=END, padx=gap(0, px(8)))
         self.bind("<Return>", lambda e: self._ok())
         self.bind("<Escape>", lambda e: self.destroy())
-        dark_title_bar(self)
+        system.dark_title_bar(self)
         mx, my = master.winfo_rootx(), master.winfo_rooty()
         self.geometry(f"+{mx + px(60)}+{my + px(160)}")
         e.focus_set()
@@ -498,8 +564,9 @@ class MainWindow:
         self._text_busy = {}
         self.text_error = None      # (translation key, values, technical detail)
         self._build("control")
-        self._resync_enabled_sections(tc.read_state())
-        dark_title_bar(root)
+        if system.HAS_TEXT_TAB:
+            self._resync_enabled_sections(tc.read_state())
+        system.dark_title_bar(root)
         app.add_listener(self.on_event)
 
     def _build(self, tab):
@@ -510,7 +577,8 @@ class MainWindow:
         self._build_tabs()
         self._build_control_tab()
         self._build_break_tab()
-        self._build_text_tab()
+        if system.HAS_TEXT_TAB:
+            self._build_text_tab()
         self._build_settings_tab()
         self._show_tab(tab)
         self.on_event("state")
@@ -542,8 +610,10 @@ class MainWindow:
         bar = tk.Frame(self.page, bg=BG)
         bar.pack(fill="x", padx=px(18))
         self.tab_buttons = {}
-        for key, text in [(k, t("tab." + k)) for k in ("control", "break", "text", "settings")]:
-            b = Label(bar, text=text, bg=BG, fg=MUTED, font=FONT_B, cursor="hand2",
+        tabs = ("control", "break", "text", "settings") if system.HAS_TEXT_TAB else \
+            ("control", "break", "settings")
+        for key in tabs:
+            b = Label(bar, text=t("tab." + key), bg=BG, fg=MUTED, font=FONT_B, cursor="hand2",
                          padx=px(4), pady=px(6))
             b.pack(side=START, padx=gap(0, px(16)))
             b.bind("<Button-1>", lambda e, k=key: self._show_tab(k))
@@ -554,8 +624,9 @@ class MainWindow:
         self.tab_frames["control"] = tk.Frame(self.tab_area, bg=BG)
         self.break_scroll = ScrollFrame(self.tab_area)
         self.tab_frames["break"] = self.break_scroll
-        self.text_scroll = ScrollFrame(self.tab_area)
-        self.tab_frames["text"] = self.text_scroll
+        if system.HAS_TEXT_TAB:
+            self.text_scroll = ScrollFrame(self.tab_area)
+            self.tab_frames["text"] = self.text_scroll
         self.settings_scroll = ScrollFrame(self.tab_area)
         self.tab_frames["settings"] = self.settings_scroll
 
@@ -564,7 +635,7 @@ class MainWindow:
         # ScrollFrame grabs the wheel with bind_all; drop it before switching
         # so the hidden tab does not keep stealing scroll events.
         try:
-            self.root.unbind_all("<MouseWheel>")
+            off_wheel(self.root.unbind_all)
         except Exception:
             pass
         for k, f in self.tab_frames.items():
@@ -637,7 +708,7 @@ class MainWindow:
         # footer
         foot = tk.Frame(f, bg=BG)
         foot.pack(fill="x", side="bottom", padx=px(18), pady=px(14))
-        flat_button(foot, t("hide_to_tray"), self.app.hide_window, small=True).pack(side=END)
+        flat_button(foot, os_text("hide_to_tray", "hide_window"), self.app.hide_window, small=True).pack(side=END)
         self.status = Label(foot, text="", bg=BG, fg=MUTED, font=FONT_S, justify=START,
                                anchor=W, wraplength=px(280))
         self.status.pack(side=START, fill="x", expand=True)
@@ -673,7 +744,8 @@ class MainWindow:
                           pady=px(7), command=lambda i=i: self.app.apply_preset(i))
             col = cols - 1 - i % cols if i18n.is_rtl() else i % cols
             b.grid(row=i // cols, column=col, sticky="ew", padx=px(3), pady=px(3))
-            b.bind("<Button-3>", lambda e, i=i: self._preset_menu(e, i))
+            for click in RIGHT_CLICK:
+                b.bind(click, lambda e, i=i: self._preset_menu(e, i))
             self.preset_buttons.append(b)
         self._highlight_presets()
 
@@ -691,7 +763,7 @@ class MainWindow:
         p = self.cfg["presets"][i]
 
         def add(text, command=None, **kw):
-            m.add_command(label=i18n.embed(text), command=command, **kw)
+            m.add_command(command=command, **textdraw.menu_label(m, text, FONT, TEXT), **kw)
 
         add(f"{i18n.preset_name(p['name'])}  ({p['temperature']}K / {p['brightness']}%)",
             state="disabled")
@@ -1274,15 +1346,14 @@ class MainWindow:
         # behaviour
         c, body = card(f, t("behaviour.title"))
         c.pack(fill="x", **pad)
-        from .app import get_autostart
-        self.var_autostart = tk.BooleanVar(value=get_autostart())
+        self.var_autostart = tk.BooleanVar(value=system.get_autostart())
         self.var_minimized = tk.BooleanVar(value=cfg["start_minimized"])
         self.var_close_tray = tk.BooleanVar(value=cfg["close_to_tray"])
-        dark_check(body, t("behaviour.autostart"), self.var_autostart,
-                   lambda: self.app.update_settings(autostart=self.var_autostart.get())).pack(anchor=W)
-        dark_check(body, t("behaviour.minimized"), self.var_minimized,
+        dark_check(body, os_text("behaviour.autostart", "behaviour.autostart_login"),
+                   self.var_autostart, self._apply_autostart).pack(anchor=W)
+        dark_check(body, os_text("behaviour.minimized", "behaviour.start_hidden"), self.var_minimized,
                    lambda: self.app.update_settings(start_minimized=self.var_minimized.get())).pack(anchor=W)
-        dark_check(body, t("behaviour.close_to_tray"), self.var_close_tray,
+        dark_check(body, os_text("behaviour.close_to_tray", "behaviour.close_hides"), self.var_close_tray,
                    lambda: self.app.update_settings(close_to_tray=self.var_close_tray.get())).pack(anchor=W)
 
         # displays + advanced
@@ -1291,10 +1362,9 @@ class MainWindow:
         self.monitor_box = tk.Frame(body, bg=PANEL)
         self.monitor_box.pack(fill="x")
         self.unlock_btn = flat_button(body, t("displays.unlock"), self._unlock, small=True)
-        button_flow(body, [
-            self.unlock_btn,
+        button_flow(body, ([self.unlock_btn] if system.HAS_RANGE_LOCK else []) + [
             flat_button(body, t("displays.reset"), self.app.reset_display, small=True),
-            flat_button(body, t("displays.config_folder"), lambda: os.startfile(APP_DIR), small=True),
+            flat_button(body, t("displays.config_folder"), lambda: system.open_folder(APP_DIR), small=True),
         ], pady=px(8))
         self.advanced_status = Label(body, text="", bg=PANEL, fg=MUTED, font=FONT_S, anchor=W,
                                         wraplength=px(380), justify=START)
@@ -1307,7 +1377,7 @@ class MainWindow:
         title = t("language.title")
         c, body = card(f, title if title == "Language" else f"{title} · Language")
         c.pack(fill="x", **pad)
-        auto = t("language.auto", name=i18n.LANGUAGES[i18n.system_language()])
+        auto = os_text("language.auto", "language.auto_system", name=i18n.LANGUAGES[i18n.system_language()])
         names = {i18n.AUTO: auto, **i18n.LANGUAGES}
         var = tk.StringVar(value=self.cfg["language"])
         self.language_button = flat_button(
@@ -1320,7 +1390,7 @@ class MainWindow:
             # after_idle: the menu must finish closing before the rebuild
             # destroys the widgets it belongs to
             menu.add_radiobutton(
-                label=i18n.embed(name), value=code, variable=var,
+                value=code, variable=var, **textdraw.menu_label(menu, name, FONT, TEXT),
                 command=lambda c=code: self.root.after_idle(self.app.set_language, c))
         self.language_var = var          # Tk only keeps a weak hold on it
 
@@ -1338,7 +1408,7 @@ class MainWindow:
             var = tk.BooleanVar(value=m.device in self.app.gamma.enabled_devices)
             self.monitor_vars[m.device] = var
             w, h = m.rect[2], m.rect[3]
-            dark_check(self.monitor_box, f"{m.label}  {w}x{h}", var,
+            dark_check(self.monitor_box, t("displays.primary" if m.primary else "displays.name", n=m.number) + f"  {w}x{h}", var,
                        lambda d=m.device, v=var: self.app.set_monitor_enabled(d, v.get())).pack(anchor=W)
 
     def _apply_hotkeys(self):
@@ -1352,6 +1422,10 @@ class MainWindow:
             self.hotkey_status.configure(text=t("hotkeys.failed", list=reasons), fg=DANGER)
         else:
             self.hotkey_status.configure(text=t("hotkeys.active"), fg=GOOD)
+
+    def _apply_autostart(self):
+        self.app.update_settings(autostart=self.var_autostart.get())
+        self.var_autostart.set(system.get_autostart())      # what really happened
 
     def _apply_settings(self):
         vals = {}
@@ -1427,6 +1501,8 @@ class MainWindow:
             parts.append(t("status.paused"))
         if app.limited:
             parts.append(t("status.limited"))
+        if app.refused:
+            parts.append(t("status.overlay" if system.overlay_supported() else "status.unsupported"))
         if app.hotkey_failures:
             parts.append(t("status.hotkeys"))
-        self.status.configure(text=" · ".join(parts), fg=WARN if (app.limited or app.hotkey_failures) else MUTED)
+        self.status.configure(text=" · ".join(parts), fg=WARN if (app.limited or app.refused or app.hotkey_failures) else MUTED)

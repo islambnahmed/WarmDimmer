@@ -42,8 +42,11 @@
   "status.displays": "Активные экраны: {active}/{total}",
   "status.paused": "пауза",
   "status.limited": "драйвер ограничивает диапазон: затемнение дополняется слоем, разблокируйте в настройках",
+  "status.overlay": "этот экран не принимает изменение цвета: вместо него используется цветной слой",
+  "status.unsupported": "эта среда рабочего стола не позволяет менять цвета экрана",
   "status.hotkeys": "некоторые клавиши не работают (см. настройки)",
   "hide_to_tray": "Свернуть в трей",
+  "hide_window": "Скрыть окно",
 
   "time.hm": "{h} ч {m} мин",
   "time.ms": "{m} мин {s} с",
@@ -112,6 +115,7 @@
 
   "language.title": "Язык",
   "language.auto": "Как в Windows ({name})",
+  "language.auto_system": "Как в системе ({name})",
 
   "hotkeys.title": "Горячие клавиши",
   "hotkeys.warmer": "Теплее",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "две клавиши",
   "hotkeys.err_unknown": "неизвестная клавиша '{key}'",
   "hotkeys.err_no_key": "нет основной клавиши",
-  "hotkeys.err_no_modifier": "нужен модификатор (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "нужен модификатор ({mods})",
   "hotkeys.err_in_use": "уже используется другой программой",
+  "hotkeys.err_wayland": "задайте в настройках клавиатуры системы",
 
   "ranges.title": "Шаги и диапазоны",
   "ranges.step_temperature": "Шаг теплоты (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "Поведение",
   "behaviour.autostart": "Запускать вместе с Windows",
+  "behaviour.autostart_login": "Запускать при входе в систему",
   "behaviour.minimized": "Запускать свёрнутым в трей",
+  "behaviour.start_hidden": "Запускать со скрытым окном",
   "behaviour.close_to_tray": "Кнопка закрытия сворачивает в трей (выход — в меню трея)",
+  "behaviour.close_hides": "Кнопка закрытия скрывает окно (выход через меню значка)",
 
   "displays.title": "Экраны и дополнительно",
   "displays.name": "Экран {n}",

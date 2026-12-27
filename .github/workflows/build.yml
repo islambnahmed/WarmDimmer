@@ -1,0 +1,93 @@
+# Every push: test on the three systems and build the downloads.
+# A tag such as v1.2.0: also put them in a draft release, for a person to
+# look over and publish.
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, program: dist/WarmDimmer.exe }
+          - { name: mac-apple-silicon, os: macos-15, program: dist/Warm Dimmer.app/Contents/MacOS/Warm Dimmer }
+          - { name: mac-intel, os: macos-15-intel, program: dist/Warm Dimmer.app/Contents/MacOS/Warm Dimmer }
+          # The oldest Ubuntu on offer: what is built there runs on newer ones.
+          - { name: linux, os: ubuntu-22.04, program: dist/warmdimmer/warmdimmer }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt pyinstaller
+
+      - name: Start a desktop
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xserver-xorg-core xserver-xorg-video-dummy openbox picom \
+            dbus-x11 fonts-noto-core fonts-noto-cjk libfribidi0
+          sudo Xorg :9 -config "$PWD/packaging/xorg-dummy.conf" -noreset -nolisten tcp >xorg.log 2>&1 &
+          sleep 3
+          echo "DISPLAY=:9" >> "$GITHUB_ENV"
+          eval "$(dbus-launch --sh-syntax)"
+          echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" >> "$GITHUB_ENV"
+          (DISPLAY=:9 openbox & DISPLAY=:9 picom &) >/dev/null 2>&1
+
+      - run: python -m unittest discover tests
+      - name: Run the app
+        run: python tests/smoke.py screenshots en ar hi ja de
+      - run: python packaging/build.py
+      - name: Run the built app
+        run: python tests/packaged.py screenshots/packaged.png "${{ matrix.program }}"
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: screenshots-${{ matrix.name }}
+          path: screenshots
+      - uses: actions/upload-artifact@v5
+        with:
+          name: WarmDimmer-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            dist/WarmDimmer.exe
+            dist/WarmDimmer-*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: WarmDimmer-*
+          path: files
+          merge-multiple: true
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          grep -q "__version__ = \"${TAG#v}\"" warmdimmer/__init__.py ||
+            { echo "The tag does not match __version__"; exit 1; }
+          (cd files && sha256sum * > SHA256SUMS.txt)
+          gh release create "$TAG" --draft --generate-notes --title "Warm Dimmer ${TAG#v}" files/*

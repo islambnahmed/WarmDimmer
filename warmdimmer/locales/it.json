@@ -42,8 +42,11 @@
   "status.displays": "Schermi attivi: {active}/{total}",
   "status.paused": "in pausa",
   "status.limited": "il driver limita la gamma: un livello scurisce ulteriormente, sbloccala in Impostazioni",
+  "status.overlay": "questo schermo non accetta modifiche di colore: al loro posto si usa un livello colorato",
+  "status.unsupported": "questo desktop non consente di modificare i colori dello schermo",
   "status.hotkeys": "alcune scorciatoie non funzionano (vedi Impostazioni)",
   "hide_to_tray": "Nascondi",
+  "hide_window": "Nascondi finestra",
 
   "time.hm": "{h} h {m} min",
   "time.ms": "{m} min {s} s",
@@ -112,6 +115,7 @@
 
   "language.title": "Lingua",
   "language.auto": "Come Windows ({name})",
+  "language.auto_system": "Come il sistema ({name})",
 
   "hotkeys.title": "Scorciatoie",
   "hotkeys.warmer": "Più caldo",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "due tasti",
   "hotkeys.err_unknown": "tasto sconosciuto '{key}'",
   "hotkeys.err_no_key": "nessun tasto principale",
-  "hotkeys.err_no_modifier": "serve un modificatore (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "serve un modificatore ({mods})",
   "hotkeys.err_in_use": "già usata da un’altra app",
+  "hotkeys.err_wayland": "impostalo nelle impostazioni della tastiera del sistema",
 
   "ranges.title": "Passi e intervalli",
   "ranges.step_temperature": "Passo calore (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "Comportamento",
   "behaviour.autostart": "Avvia con Windows",
+  "behaviour.autostart_login": "Avvia all'accesso",
   "behaviour.minimized": "Avvia ridotto nell’area di notifica",
+  "behaviour.start_hidden": "Avvia con la finestra nascosta",
   "behaviour.close_to_tray": "Il pulsante Chiudi nasconde (Esci dal menu dell’icona)",
+  "behaviour.close_hides": "Il pulsante di chiusura nasconde la finestra (esci dal menu dell'icona)",
 
   "displays.title": "Schermi e avanzate",
   "displays.name": "Schermo {n}",

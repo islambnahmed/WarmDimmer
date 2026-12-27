@@ -1,17 +1,18 @@
-"""JSON config stored in %APPDATA%\\WarmDimmer\\config.json."""
+"""Settings, kept as config.json in the system's usual place for them."""
 import copy
 import json
 import os
 
 from .i18n import AUTO, LANGUAGES
+from .platforms import system
 
-APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "WarmDimmer")
+APP_DIR = system.config_dir()
 CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 
 DEFAULTS = {
     "temperature": 4200,
     "brightness": 85,
-    "language": AUTO,         # follow Windows, or a code from i18n.LANGUAGES
+    "language": AUTO,         # follow the system, or a code from i18n.LANGUAGES
     "enabled": True,          # master pause for everything the app does
 
     # Each function owns its own switch, so warmth can run without dimming
@@ -64,6 +65,8 @@ DEFAULTS = {
     "disabled_monitors": [],
     "reapply_interval_s": 2,
 }
+
+DEFAULTS["hotkeys"].update(system.HOTKEY_DEFAULTS)
 
 
 _REJECT = object()          # "this stored value is unusable, keep the default"

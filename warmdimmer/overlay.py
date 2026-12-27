@@ -1,40 +1,21 @@
 """
 Click-through dimming overlay: one borderless, topmost, transparent window
-per monitor.  Used only for the part of the dimming the gamma driver refuses
-(when Windows' gamma range is locked), so normally it stays hidden.
+per monitor.  Used only for what the gamma ramp cannot do: the part of the
+dimming a locked Windows driver refuses, or everything on a screen that takes
+no ramps at all.  Normally it stays hidden.
 """
-import ctypes
-import tkinter as tk
+from .platforms import system
 
-user32 = ctypes.windll.user32
-
-GWL_EXSTYLE = -20
-WS_EX_TRANSPARENT = 0x00000020
-WS_EX_TOOLWINDOW = 0x00000080
-WS_EX_LAYERED = 0x00080000
-WS_EX_NOACTIVATE = 0x08000000
-GA_ROOT = 2
-
-if ctypes.sizeof(ctypes.c_void_p) == 8:
-    _get_long = user32.GetWindowLongPtrW
-    _set_long = user32.SetWindowLongPtrW
-    _get_long.restype = ctypes.c_longlong
-    _set_long.restype = ctypes.c_longlong
-    _get_long.argtypes = [ctypes.c_void_p, ctypes.c_int]
-    _set_long.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_longlong]
-else:
-    _get_long = user32.GetWindowLongW
-    _set_long = user32.SetWindowLongW
-user32.GetAncestor.restype = ctypes.c_void_p
-user32.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+BLACK = "#000000"
 
 
 class DimOverlay:
     def __init__(self, root):
         self.root = root
-        self.windows = {}      # device -> Toplevel
+        self.windows = {}      # device -> OverlayWindow
         self.alpha = 0.0
-        self.color = "#000000"
+        self.tint = (0.0, BLACK)
+        self.tinted = frozenset()      # devices that get the tint instead
 
     def sync_monitors(self, monitors):
         wanted = {m.device: m.rect for m in monitors}
@@ -42,55 +23,34 @@ class DimOverlay:
             if dev not in wanted:
                 self.windows.pop(dev).destroy()
         for dev, rect in wanted.items():
-            x, y, w, h = rect
-            top = self.windows.get(dev)
-            if top is None:
-                top = tk.Toplevel(self.root)
-                top.overrideredirect(True)
-                top.attributes("-topmost", True)
-                top.attributes("-alpha", 0.0)
-                top.configure(bg=self.color)
-                top.withdraw()
-                self.windows[dev] = top
-            top.geometry(f"{w}x{h}+{x}+{y}")
+            if dev not in self.windows:
+                self.windows[dev] = system.OverlayWindow(self.root)
+            self.windows[dev].place(rect)
         self._apply()
 
-    def _make_click_through(self, top):
-        try:
-            hwnd = user32.GetAncestor(top.winfo_id(), GA_ROOT)
-            style = _get_long(hwnd, GWL_EXSTYLE)
-            style |= WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
-            _set_long(hwnd, GWL_EXSTYLE, style)
-        except Exception:
-            pass
-
-    def set(self, alpha, color="#000000"):
-        self.alpha = max(0.0, min(0.92, float(alpha)))
-        self.color = color
+    def set(self, alpha, tint=(0.0, BLACK), tinted=frozenset()):
+        self.alpha, self.tint, self.tinted = alpha, tint, tinted
         self._apply()
+
+    def _wanted(self, device):
+        alpha, color = self.tint if device in self.tinted else (self.alpha, BLACK)
+        return max(0.0, min(0.92, float(alpha))), color
 
     def _apply(self):
-        for top in self.windows.values():
-            if self.alpha < 0.01:
-                if top.winfo_viewable():
-                    top.withdraw()
-                continue
-            top.configure(bg=self.color)
-            top.attributes("-alpha", self.alpha)
-            if not top.winfo_viewable():
-                top.deiconify()
-                top.update_idletasks()
-                self._make_click_through(top)
-                top.attributes("-topmost", True)
-                top.lift()
+        possible = system.overlay_supported()
+        for device, window in self.windows.items():
+            alpha, color = self._wanted(device)
+            if alpha < 0.01 or not possible:
+                window.hide()
+            else:
+                window.show(alpha, color)
 
     def keep_on_top(self):
-        if self.alpha >= 0.01:
-            for top in self.windows.values():
-                top.attributes("-topmost", True)
-                top.lift()
+        for device, window in self.windows.items():
+            if self._wanted(device)[0] >= 0.01 and system.overlay_supported():
+                window.keep_on_top()
 
     def destroy(self):
-        for top in self.windows.values():
-            top.destroy()
+        for window in self.windows.values():
+            window.destroy()
         self.windows.clear()

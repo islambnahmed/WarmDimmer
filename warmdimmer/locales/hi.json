@@ -42,8 +42,11 @@
   "status.displays": "सक्रिय डिस्प्ले: {active}/{total}",
   "status.paused": "रुका हुआ",
   "status.limited": "ड्राइवर सीमा तय करता है: अतिरिक्त डिमिंग के लिए ओवरले चालू है, सेटिंग्स में अनलॉक करें",
+  "status.overlay": "यह स्क्रीन रंग बदलना स्वीकार नहीं करती: इसकी जगह रंगीन परत का उपयोग हो रहा है",
+  "status.unsupported": "यह डेस्कटॉप स्क्रीन के रंग बदलने की अनुमति नहीं देता",
   "status.hotkeys": "कुछ हॉटकी काम नहीं कर रहीं (सेटिंग्स देखें)",
   "hide_to_tray": "ट्रे में छिपाएँ",
+  "hide_window": "विंडो छिपाएँ",
 
   "time.hm": "{h} घं {m} मि",
   "time.ms": "{m} मि {s} से",
@@ -112,6 +115,7 @@
 
   "language.title": "भाषा",
   "language.auto": "Windows के समान ({name})",
+  "language.auto_system": "सिस्टम जैसी ({name})",
 
   "hotkeys.title": "हॉटकी",
   "hotkeys.warmer": "ज़्यादा गर्म",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "दो कुंजियाँ",
   "hotkeys.err_unknown": "अज्ञात कुंजी '{key}'",
   "hotkeys.err_no_key": "मुख्य कुंजी नहीं है",
-  "hotkeys.err_no_modifier": "मॉडिफ़ायर ज़रूरी है (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "मॉडिफ़ायर ज़रूरी है ({mods})",
   "hotkeys.err_in_use": "दूसरा ऐप पहले से इस्तेमाल कर रहा है",
+  "hotkeys.err_wayland": "इसे सिस्टम की कीबोर्ड सेटिंग में सेट करें",
 
   "ranges.title": "चरण और सीमाएँ",
   "ranges.step_temperature": "गर्माहट का चरण (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "व्यवहार",
   "behaviour.autostart": "Windows के साथ शुरू करें",
+  "behaviour.autostart_login": "लॉग इन करने पर शुरू करें",
   "behaviour.minimized": "ट्रे में छोटा करके शुरू करें",
+  "behaviour.start_hidden": "विंडो छिपाकर शुरू करें",
   "behaviour.close_to_tray": "बंद करें बटन ट्रे में छिपाता है (बाहर निकलना ट्रे मेन्यू से)",
+  "behaviour.close_hides": "बंद करें बटन विंडो छिपाता है (बाहर निकलना आइकन मेन्यू से)",
 
   "displays.title": "डिस्प्ले और उन्नत",
   "displays.name": "डिस्प्ले {n}",

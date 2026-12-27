@@ -42,8 +42,11 @@
   "status.displays": "Displays active: {active}/{total}",
   "status.paused": "paused",
   "status.limited": "driver limits range: overlay used for extra dimming, unlock in Settings",
+  "status.overlay": "this screen takes no color changes: a tinted overlay is used instead",
+  "status.unsupported": "this desktop does not allow screen color changes",
   "status.hotkeys": "some hotkeys failed (see Settings)",
   "hide_to_tray": "Hide to tray",
+  "hide_window": "Hide window",
 
   "time.hm": "{h}h {m}m",
   "time.ms": "{m}m {s}s",
@@ -112,6 +115,7 @@
 
   "language.title": "Language",
   "language.auto": "Same as Windows ({name})",
+  "language.auto_system": "Same as the system ({name})",
 
   "hotkeys.title": "Hotkeys",
   "hotkeys.warmer": "Warmer",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "two keys",
   "hotkeys.err_unknown": "unknown key '{key}'",
   "hotkeys.err_no_key": "no main key",
-  "hotkeys.err_no_modifier": "needs a modifier (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "needs a modifier ({mods})",
   "hotkeys.err_in_use": "already in use by another app",
+  "hotkeys.err_wayland": "set it in the system's keyboard settings",
 
   "ranges.title": "Steps & ranges",
   "ranges.step_temperature": "Warmth step (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "Behaviour",
   "behaviour.autostart": "Start with Windows",
+  "behaviour.autostart_login": "Start when I log in",
   "behaviour.minimized": "Start minimized to tray",
+  "behaviour.start_hidden": "Start with the window hidden",
   "behaviour.close_to_tray": "Close button hides to tray (Exit from tray menu)",
+  "behaviour.close_hides": "Close button hides the window (Exit from the icon's menu)",
 
   "displays.title": "Displays & advanced",
   "displays.name": "Display {n}",

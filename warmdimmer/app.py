@@ -1,111 +1,22 @@
 """Application core: state, timers, hotkeys, tray, persistence."""
 import atexit
-import ctypes
-import os
 import queue
-import sys
-import threading
 import time
 import tkinter as tk
-import winreg
 
-from . import APP_NAME, i18n
+from . import i18n
 from .breaks import BreakTimer, DUE, format_left
 from .breakscreen import BreakScreen
-from .config import Config, APP_DIR
-from .gamma import GammaController, GammaWorker, gamma_range_unlocked, request_gamma_unlock
+from .config import Config
+from .gamma import GammaController, GammaWorker, overlay_tint
 from .hotkeys import HotkeyManager
 from .i18n import t
 from .overlay import DimOverlay
-from .textclarity import TextWorker
+from .platforms import system
 from .tray import Tray
-
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-kernel32.CreateMutexW.restype = ctypes.c_void_p
-kernel32.CreateEventW.restype = ctypes.c_void_p
-kernel32.OpenEventW.restype = ctypes.c_void_p
-kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint]
-kernel32.SetEvent.argtypes = [ctypes.c_void_p]
-kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
-
-MUTEX_NAME = "Local\\WarmDimmer.SingleInstance"
-EVENT_NAME = "Local\\WarmDimmer.ShowWindow"
-ERROR_ALREADY_EXISTS = 183
-EVENT_MODIFY_STATE = 0x0002
-RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-RUN_VALUE = "WarmDimmer"
-
-
-def set_dpi_awareness():
-    try:
-        ctypes.windll.shcore.SetProcessDpiAwareness(2)
-    except Exception:
-        try:
-            ctypes.windll.user32.SetProcessDPIAware()
-        except Exception:
-            pass
-
-
-def acquire_single_instance():
-    """Returns a mutex handle, or None if another instance is running
-    (in which case that instance is asked to show its window)."""
-    # ctypes.get_last_error() reads the value saved by the call itself.  Going
-    # through kernel32.GetLastError() runs a GetProcAddress on first use, which
-    # can overwrite the code we are about to test and let a second instance
-    # start and fight the first over gamma and hotkeys.
-    handle = kernel32.CreateMutexW(None, False, MUTEX_NAME)
-    if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
-        ev = kernel32.OpenEventW(EVENT_MODIFY_STATE, False, EVENT_NAME)
-        if ev:
-            kernel32.SetEvent(ev)
-            kernel32.CloseHandle(ev)
-        return None
-    return handle
-
-
-def autostart_command():
-    if getattr(sys, "frozen", False):
-        return f'"{sys.executable}"'
-    exe = sys.executable
-    if exe.lower().endswith("python.exe"):
-        exe = exe[:-10] + "pythonw.exe"
-    entry = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "WarmDimmer.pyw"))
-    return f'"{exe}" "{entry}"'
-
-
-def get_autostart():
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
-            winreg.QueryValueEx(k, RUN_VALUE)
-            return True
-    except OSError:
-        return False
-
-
-def set_autostart(enabled):
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
-            if enabled:
-                winreg.SetValueEx(k, RUN_VALUE, 0, winreg.REG_SZ, autostart_command())
-            else:
-                try:
-                    winreg.DeleteValue(k, RUN_VALUE)
-                except FileNotFoundError:
-                    pass
-        return True
-    except OSError:
-        return False
-
 
 def _smoothstep(p):
     return p * p * (3 - 2 * p)
-
-
-def _ui_scale():
-    try:
-        return ctypes.windll.user32.GetDpiForSystem() / 96.0
-    except Exception:
-        return 1.0
 
 
 class WarmDimmerApp:
@@ -117,7 +28,8 @@ class WarmDimmerApp:
         self.brightness = self.cfg["brightness"]
         self.enabled = bool(self.cfg["enabled"])
         self.limited = False
-        self.gamma_unlocked = gamma_range_unlocked()
+        self.refused = frozenset()       # screens that take no gamma ramp
+        self.gamma_unlocked = system.range_unlocked()
 
         self.queue = queue.Queue()
         self.listeners = []
@@ -129,7 +41,7 @@ class WarmDimmerApp:
         self._break_job = None
         self._hw = (6500, 1.0)
 
-        self.root = tk.Tk()
+        self.root = tk.Tk(className="WarmDimmer")
         self.root.withdraw()
 
         self.gamma = GammaController()
@@ -138,12 +50,15 @@ class WarmDimmerApp:
         self.overlay = DimOverlay(self.root)
         self.overlay.sync_monitors(self.gamma.monitors)
 
-        self.text_worker = TextWorker(
-            lambda section, label, ok, err: self.queue.put(("text", section, label, ok, err)))
+        self.text_worker = None
+        if system.HAS_TEXT_TAB:
+            from .textclarity import TextWorker
+            self.text_worker = TextWorker(
+                lambda section, label, ok, err: self.queue.put(("text", section, label, ok, err)))
 
         self.breaks = BreakTimer(self.cfg, on_start=self._break_started, on_end=self._break_ended)
         self.break_screen = BreakScreen(self.root, self._skip_break, self._postpone_break,
-                                        scale=_ui_scale())
+                                        scale=system.ui_scale(self.root))
         self._break_warned = False
 
         self.hotkeys = HotkeyManager(self.queue)
@@ -155,16 +70,23 @@ class WarmDimmerApp:
         from .ui import MainWindow
         self.window = None
         self.window = MainWindow(self)
+        system.on_window_ready(self.root, self)
 
         self.tray.start()
-        self._start_show_listener()
+        system.start_show_listener(lambda word: self.queue.put(("command", word)),
+                                   lambda: self._stopping)
         atexit.register(self._restore_hw)
 
         self.apply_now()
         self._queue_job = self.root.after(50, self._tick_queue)
         self._reapply_job = self.root.after(self.cfg["reapply_interval_s"] * 1000, self._tick_reapply)
         self._break_job = self.root.after(500, self._tick_breaks)
-        if not self.cfg["start_minimized"]:
+        if self.cfg["start_minimized"]:
+            system.hide_window(self.root)
+            # A tray icon takes a moment to appear; without one, leave the
+            # window where it can be reached.
+            self.root.after(4000, self._stay_reachable)
+        else:
             self.show_window()
 
     # ------------------------------------------------------------ state
@@ -242,17 +164,17 @@ class WarmDimmerApp:
         self._hw = (kelvin, bright)
         self.worker.request(kelvin, bright, force=force)
 
-    def _on_gamma_result(self, target, factor, limited):
+    def _on_gamma_result(self, *result):
         # worker thread -> UI thread
-        self.queue.put(("gamma", target, factor, limited))
+        self.queue.put(("gamma", *result))
 
-    def _handle_gamma_result(self, target, factor, limited):
+    def _handle_gamma_result(self, target, factor, limited, refused):
         bright = target[1]
         achieved = 1.0 - factor * (1.0 - bright)
         alpha = 0.0 if achieved - bright < 0.005 else 1.0 - bright / achieved
-        self.overlay.set(alpha)
-        if limited != self.limited:
-            self.limited = limited
+        self.overlay.set(alpha, overlay_tint(*target) if refused else (0.0, "#000000"), refused)
+        if (limited, refused) != (self.limited, self.refused):
+            self.limited, self.refused = limited, refused
             self._emit("limited")
 
     def apply_now(self, force=False):
@@ -443,7 +365,7 @@ class WarmDimmerApp:
                 self.cfg[k] = v
         self.cfg.clamp_state()
         if "autostart" in kw:
-            set_autostart(bool(kw["autostart"]))
+            system.set_autostart(bool(kw["autostart"]))
         # ranges may have moved the current values
         self.temperature, self.brightness = self.cfg["temperature"], self.cfg["brightness"]
         self.apply_now()
@@ -469,7 +391,7 @@ class WarmDimmerApp:
         self.schedule_save()
 
     def unlock_gamma_range(self):
-        return request_gamma_unlock()
+        return system.request_range_unlock()
 
     def schedule_save(self):
         if self._save_job is not None:
@@ -488,14 +410,18 @@ class WarmDimmerApp:
         self.root.deiconify()
         self.root.lift()
         self.root.focus_force()
-        try:
-            hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
-            ctypes.windll.user32.SetForegroundWindow(hwnd)
-        except Exception:
-            pass
+        system.show_window(self.root)
 
     def hide_window(self):
-        self.root.withdraw()
+        if self.tray.available:
+            self.root.withdraw()
+            system.hide_window(self.root)
+        else:
+            self.root.iconify()
+
+    def _stay_reachable(self):
+        if not self.tray.available and self.root.state() == "withdrawn":
+            self.root.iconify()
 
     def on_close_request(self):
         if self.cfg["close_to_tray"]:
@@ -523,7 +449,8 @@ class WarmDimmerApp:
         self.tray.stop()
         self.break_screen.hide()
         self.overlay.destroy()
-        self.text_worker.stop()      # lets a queued text change finish first
+        if self.text_worker:
+            self.text_worker.stop()      # lets a queued text change finish first
         self.worker.stop()
         self._restore_hw()
         try:
@@ -545,7 +472,7 @@ class WarmDimmerApp:
     def _handle(self, msg):
         kind = msg[0]
         if kind == "gamma":
-            self._handle_gamma_result(msg[1], msg[2], msg[3])
+            self._handle_gamma_result(*msg[1:])
         elif kind == "text":
             if self.window is not None:
                 self.window.on_text_result(msg[1], msg[2], msg[3], msg[4])
@@ -563,7 +490,7 @@ class WarmDimmerApp:
             elif name == "toggle":
                 self.toggle()
             elif name == "show":
-                if self.root.state() == "withdrawn":
+                if self.root.state() in ("withdrawn", "iconic"):
                     self.show_window()
                 else:
                     self.hide_window()
@@ -575,6 +502,9 @@ class WarmDimmerApp:
             self.apply_preset(msg[1])
         elif kind == "break_now":
             self.take_break_now()
+        elif kind == "command":          # from a second copy, or a terminal
+            self._handle({"show": ("show",), "break": ("break_now",), "quit": ("exit",)}.get(
+                msg[1], ("hotkey", msg[1])))
         elif kind == "exit":
             self.quit()
 
@@ -595,25 +525,13 @@ class WarmDimmerApp:
             self._reapply_job = self.root.after(self.cfg["reapply_interval_s"] * 1000,
                                                 self._tick_reapply)
 
-    def _start_show_listener(self):
-        def run():
-            ev = kernel32.CreateEventW(None, False, False, EVENT_NAME)
-            if not ev:
-                return
-            while not self._stopping:
-                if kernel32.WaitForSingleObject(ev, 500) == 0:
-                    self.queue.put(("show",))
-            kernel32.CloseHandle(ev)
-
-        threading.Thread(target=run, name="show-listener", daemon=True).start()
-
     def run(self):
         self.root.mainloop()
 
 
 def main():
-    set_dpi_awareness()
-    handle = acquire_single_instance()
+    system.prepare()
+    handle = system.acquire_single_instance()
     if handle is None:
         return 0
     app = WarmDimmerApp()

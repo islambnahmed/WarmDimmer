@@ -42,8 +42,11 @@
   "status.displays": "활성 디스플레이: {active}/{total}",
   "status.paused": "일시 중지됨",
   "status.limited": "드라이버가 범위를 제한함: 추가 어둡기에 오버레이 사용 중, 설정에서 해제하세요",
+  "status.overlay": "이 화면은 색상 변경을 받아들이지 않아 색 오버레이를 대신 사용합니다",
+  "status.unsupported": "이 데스크톱은 화면 색상 변경을 허용하지 않습니다",
   "status.hotkeys": "일부 단축키 등록 실패 (설정 참고)",
   "hide_to_tray": "트레이로 숨기기",
+  "hide_window": "창 숨기기",
 
   "time.hm": "{h}시간 {m}분",
   "time.ms": "{m}분 {s}초",
@@ -112,6 +115,7 @@
 
   "language.title": "언어",
   "language.auto": "Windows와 동일 ({name})",
+  "language.auto_system": "시스템과 동일 ({name})",
 
   "hotkeys.title": "단축키",
   "hotkeys.warmer": "더 따뜻하게",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "키가 두 개임",
   "hotkeys.err_unknown": "알 수 없는 키 '{key}'",
   "hotkeys.err_no_key": "기본 키 없음",
-  "hotkeys.err_no_modifier": "보조 키 필요 (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "보조 키 필요 ({mods})",
   "hotkeys.err_in_use": "다른 앱에서 사용 중",
+  "hotkeys.err_wayland": "시스템 키보드 설정에서 지정하세요",
 
   "ranges.title": "단계 및 범위",
   "ranges.step_temperature": "색온도 단계 (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "동작",
   "behaviour.autostart": "Windows 시작 시 실행",
+  "behaviour.autostart_login": "로그인할 때 시작",
   "behaviour.minimized": "트레이로 최소화하여 시작",
+  "behaviour.start_hidden": "창을 숨긴 채 시작",
   "behaviour.close_to_tray": "닫기 버튼은 트레이로 숨김 (종료는 트레이 메뉴)",
+  "behaviour.close_hides": "닫기 버튼은 창을 숨김 (종료는 아이콘 메뉴)",
 
   "displays.title": "디스플레이 및 고급",
   "displays.name": "디스플레이 {n}",

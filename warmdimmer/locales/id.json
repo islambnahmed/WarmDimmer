@@ -42,8 +42,11 @@
   "status.displays": "Layar aktif: {active}/{total}",
   "status.paused": "dijeda",
   "status.limited": "driver membatasi rentang: lapisan dipakai untuk peredupan tambahan, buka kunci di Pengaturan",
+  "status.overlay": "layar ini tidak menerima perubahan warna: lapisan berwarna digunakan sebagai gantinya",
+  "status.unsupported": "desktop ini tidak mengizinkan perubahan warna layar",
   "status.hotkeys": "beberapa pintasan gagal (lihat Pengaturan)",
   "hide_to_tray": "Sembunyikan ke baki",
+  "hide_window": "Sembunyikan jendela",
 
   "time.hm": "{h} j {m} m",
   "time.ms": "{m} m {s} d",
@@ -112,6 +115,7 @@
 
   "language.title": "Bahasa",
   "language.auto": "Sama seperti Windows ({name})",
+  "language.auto_system": "Sama dengan sistem ({name})",
 
   "hotkeys.title": "Pintasan keyboard",
   "hotkeys.warmer": "Lebih hangat",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "dua tombol",
   "hotkeys.err_unknown": "tombol tidak dikenal '{key}'",
   "hotkeys.err_no_key": "tidak ada tombol utama",
-  "hotkeys.err_no_modifier": "perlu tombol pengubah (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "perlu tombol pengubah ({mods})",
   "hotkeys.err_in_use": "sudah dipakai aplikasi lain",
+  "hotkeys.err_wayland": "atur di pengaturan keyboard sistem",
 
   "ranges.title": "Langkah & rentang",
   "ranges.step_temperature": "Langkah kehangatan (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "Perilaku",
   "behaviour.autostart": "Mulai bersama Windows",
+  "behaviour.autostart_login": "Mulai saat masuk",
   "behaviour.minimized": "Mulai diperkecil di baki",
+  "behaviour.start_hidden": "Mulai dengan jendela tersembunyi",
   "behaviour.close_to_tray": "Tombol tutup menyembunyikan (Keluar dari menu baki)",
+  "behaviour.close_hides": "Tombol tutup menyembunyikan jendela (keluar dari menu ikon)",
 
   "displays.title": "Layar & lanjutan",
   "displays.name": "Layar {n}",

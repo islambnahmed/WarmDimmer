@@ -10,20 +10,23 @@ LANGUAGES below, then run  python -m unittest discover tests
 
 Two things Tk does not do for us are handled here as well:
 
-  Right-to-left text.  Windows joins and orders Arabic letters correctly, but
+  Right-to-left text.  Windows and macOS join and order Arabic letters, but
   Tk always asks for a left-to-right paragraph, so a sentence that mixes in a
   number or a Latin word comes out in the wrong order.  Every line is wrapped
   in Unicode embedding marks to state its direction, which is also why such
-  text has to be broken into lines here rather than by Tk.
+  text has to be broken into lines here rather than by Tk.  On Linux nothing
+  joins or orders them, so shaping.py draws those lines instead.
 
   Chinese and Japanese line breaks.  Tk only breaks at spaces, and these
   languages have none.
 """
-import ctypes
+import functools
 import json
 import locale
 import os
 import re
+
+from .platforms import system
 
 LOCALE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "locales")
 DEFAULT = "en"
@@ -51,14 +54,8 @@ LANGUAGES = {
 RTL = {"ar"}
 _BREAK_ANYWHERE = {"ja", "zh"}
 
-# Segoe UI has no glyphs for these; each font ships with Windows 10 and 11.
-_FONTS = {
-    "hi": "Nirmala UI",
-    "ja": "Yu Gothic UI",
-    "ko": "Malgun Gothic",
-    "zh": "Microsoft YaHei UI",
-}
-
+# Scripts whose letters change shape or order; see shaping.py.
+_COMPLEX = re.compile("[\u0590-\u08ff\u0900-\u0dff\ufb1d-\ufdff\ufe70-\ufeff]")
 _RLE, _PDF = "\u202b", "\u202c"
 _RTL_LETTER = re.compile("[\u0590-\u08ff]")
 _NOT_AT_LINE_START = "。，、；：！？）」』”％ー・.,;:!?)%"
@@ -83,7 +80,7 @@ def _match(tag):
 
 
 def system_language():
-    """The first of the user's Windows display languages that we have."""
+    """The first of the user's system languages that we have."""
     for tag in _system_tags():
         code = _match(tag)
         if code:
@@ -92,18 +89,9 @@ def system_language():
 
 
 def _system_tags():
-    try:
-        fn = ctypes.windll.kernel32.GetUserPreferredUILanguages
-        count, size = ctypes.c_ulong(0), ctypes.c_ulong(0)
-        MUI_LANGUAGE_NAME = 0x8
-        if fn(MUI_LANGUAGE_NAME, ctypes.byref(count), None, ctypes.byref(size)) and size.value:
-            buf = ctypes.create_unicode_buffer(size.value)
-            if fn(MUI_LANGUAGE_NAME, ctypes.byref(count), buf, ctypes.byref(size)):
-                tags = [s for s in buf[:size.value].split("\0") if s]
-                if tags:
-                    return tags
-    except (AttributeError, OSError):
-        pass
+    tags = system.language_tags()
+    if tags:
+        return tags
     try:
         return [locale.getlocale()[0]]
     except ValueError:
@@ -111,7 +99,7 @@ def _system_tags():
 
 
 def set_language(choice):
-    """choice is a code from LANGUAGES, or 'auto' to follow Windows."""
+    """choice is a code from LANGUAGES, or 'auto' to follow the system."""
     global _current, _strings
     code = choice if choice in LANGUAGES else system_language()
     try:
@@ -143,7 +131,7 @@ def upper(text):
 
 
 def font_family():
-    return _FONTS.get(_current, "Segoe UI")
+    return system.font_family(_current)
 
 
 # ------------------------------------------------------ values kept in config
@@ -176,10 +164,21 @@ def embed(text):
     Mark each line as right-to-left when the interface is.  Lines with no
     Arabic in them, such as "4200 K", keep their own order.
     """
-    if not is_rtl():
+    if not is_rtl() or system.DRAWS_OWN_TEXT:
         return text
     return "\n".join(_RLE + line + _PDF if _RTL_LETTER.search(line) else line
                      for line in text.split("\n"))
+
+
+def needs_drawing(text):
+    """Tk cannot show this text properly here, so shaping.py has to."""
+    return system.DRAWS_OWN_TEXT and bool(_COMPLEX.search(text)) and _can_draw()
+
+
+@functools.lru_cache(maxsize=None)
+def _can_draw():
+    from . import shaping
+    return shaping.available()
 
 
 def _pieces(line):
@@ -200,7 +199,7 @@ def layout(text, measure=None, width=0):
     Text ready for a Tk widget.  measure(str) -> pixels and width are needed
     only where the text may wrap; other languages are left for Tk to wrap.
     """
-    if width and measure and (is_rtl() or _current in _BREAK_ANYWHERE):
+    if width and measure and (is_rtl() or _current in _BREAK_ANYWHERE or needs_drawing(text)):
         lines = []
         for line in text.split("\n"):
             row = ""

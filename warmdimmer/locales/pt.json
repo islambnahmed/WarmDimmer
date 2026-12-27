@@ -42,8 +42,11 @@
   "status.displays": "Telas ativas: {active}/{total}",
   "status.paused": "pausado",
   "status.limited": "o driver limita a faixa: uma camada escurece o restante, desbloqueie em Ajustes",
+  "status.overlay": "esta tela não aceita mudanças de cor: uma camada colorida é usada no lugar",
+  "status.unsupported": "esta área de trabalho não permite mudar as cores da tela",
   "status.hotkeys": "alguns atalhos falharam (veja Ajustes)",
   "hide_to_tray": "Ocultar na bandeja",
+  "hide_window": "Ocultar janela",
 
   "time.hm": "{h} h {m} min",
   "time.ms": "{m} min {s} s",
@@ -112,6 +115,7 @@
 
   "language.title": "Idioma",
   "language.auto": "Igual ao Windows ({name})",
+  "language.auto_system": "Igual ao sistema ({name})",
 
   "hotkeys.title": "Atalhos de teclado",
   "hotkeys.warmer": "Mais quente",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "duas teclas",
   "hotkeys.err_unknown": "tecla desconhecida '{key}'",
   "hotkeys.err_no_key": "sem tecla principal",
-  "hotkeys.err_no_modifier": "precisa de um modificador (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "precisa de um modificador ({mods})",
   "hotkeys.err_in_use": "já usado por outro aplicativo",
+  "hotkeys.err_wayland": "defina nas configurações de teclado do sistema",
 
   "ranges.title": "Passos e limites",
   "ranges.step_temperature": "Passo de calor (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "Comportamento",
   "behaviour.autostart": "Iniciar com o Windows",
+  "behaviour.autostart_login": "Iniciar ao fazer login",
   "behaviour.minimized": "Iniciar minimizado na bandeja",
+  "behaviour.start_hidden": "Iniciar com a janela oculta",
   "behaviour.close_to_tray": "O botão Fechar oculta (Sair pelo menu da bandeja)",
+  "behaviour.close_hides": "O botão de fechar oculta a janela (sair pelo menu do ícone)",
 
   "displays.title": "Telas e avançado",
   "displays.name": "Tela {n}",

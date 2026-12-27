@@ -1,2 +1,4 @@
-pystray>=0.19
 pillow>=10
+pystray>=0.19; sys_platform != "linux"
+python-xlib>=0.33; sys_platform == "linux"
+jeepney>=0.8; sys_platform == "linux"

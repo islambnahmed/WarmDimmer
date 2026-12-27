@@ -42,8 +42,11 @@
   "status.displays": "Etkin ekranlar: {active}/{total}",
   "status.paused": "duraklatıldı",
   "status.limited": "sürücü aralığı sınırlıyor: ek karartma için katman kullanılıyor, Ayarlar’dan kilidi açın",
+  "status.overlay": "bu ekran renk değişikliğini kabul etmiyor: yerine renkli bir katman kullanılıyor",
+  "status.unsupported": "bu masaüstü ekran renklerinin değiştirilmesine izin vermiyor",
   "status.hotkeys": "bazı kısayollar çalışmadı (Ayarlar’a bakın)",
   "hide_to_tray": "Tepsiye gizle",
+  "hide_window": "Pencereyi gizle",
 
   "time.hm": "{h} sa {m} dk",
   "time.ms": "{m} dk {s} sn",
@@ -112,6 +115,7 @@
 
   "language.title": "Dil",
   "language.auto": "Windows ile aynı ({name})",
+  "language.auto_system": "Sistemle aynı ({name})",
 
   "hotkeys.title": "Kısayol tuşları",
   "hotkeys.warmer": "Daha sıcak",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "iki tuş",
   "hotkeys.err_unknown": "bilinmeyen tuş '{key}'",
   "hotkeys.err_no_key": "ana tuş yok",
-  "hotkeys.err_no_modifier": "değiştirici tuş gerekli (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "değiştirici tuş gerekli ({mods})",
   "hotkeys.err_in_use": "başka bir uygulama kullanıyor",
+  "hotkeys.err_wayland": "sistemin klavye ayarlarından belirleyin",
 
   "ranges.title": "Adımlar ve aralıklar",
   "ranges.step_temperature": "Sıcaklık adımı (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "Davranış",
   "behaviour.autostart": "Windows ile başlat",
+  "behaviour.autostart_login": "Oturum açınca başlat",
   "behaviour.minimized": "Tepside küçültülmüş başlat",
+  "behaviour.start_hidden": "Pencere gizli olarak başlat",
   "behaviour.close_to_tray": "Kapat düğmesi tepsiye gizler (Çıkış tepsi menüsünde)",
+  "behaviour.close_hides": "Kapat düğmesi pencereyi gizler (çıkış simge menüsünden)",
 
   "displays.title": "Ekranlar ve gelişmiş",
   "displays.name": "Ekran {n}",

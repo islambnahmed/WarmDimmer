@@ -42,8 +42,11 @@
   "status.displays": "有効なディスプレイ: {active}/{total}",
   "status.paused": "一時停止中",
   "status.limited": "ドライバーが範囲を制限しています。追加の減光にはオーバーレイを使用中。設定で解除できます",
+  "status.overlay": "この画面は色の変更を受け付けないため、色付きの重ね表示で代用しています",
+  "status.unsupported": "このデスクトップでは画面の色を変更できません",
   "status.hotkeys": "一部のホットキーを登録できません（設定を確認）",
   "hide_to_tray": "トレイに隠す",
+  "hide_window": "ウィンドウを隠す",
 
   "time.hm": "{h}時間{m}分",
   "time.ms": "{m}分{s}秒",
@@ -112,6 +115,7 @@
 
   "language.title": "言語",
   "language.auto": "Windows と同じ ({name})",
+  "language.auto_system": "システムと同じ（{name}）",
 
   "hotkeys.title": "ホットキー",
   "hotkeys.warmer": "暖かく",
@@ -127,8 +131,9 @@
   "hotkeys.err_two_keys": "キーが2つあります",
   "hotkeys.err_unknown": "不明なキー '{key}'",
   "hotkeys.err_no_key": "メインキーがありません",
-  "hotkeys.err_no_modifier": "修飾キーが必要です (ctrl/alt/shift/win)",
+  "hotkeys.err_no_modifier": "修飾キーが必要です ({mods})",
   "hotkeys.err_in_use": "他のアプリが使用中です",
+  "hotkeys.err_wayland": "システムのキーボード設定で設定してください",
 
   "ranges.title": "ステップと範囲",
   "ranges.step_temperature": "暖かさの刻み (K)",
@@ -140,8 +145,11 @@
 
   "behaviour.title": "動作",
   "behaviour.autostart": "Windows と同時に起動",
+  "behaviour.autostart_login": "ログイン時に起動",
   "behaviour.minimized": "トレイに最小化して起動",
+  "behaviour.start_hidden": "ウィンドウを隠して起動",
   "behaviour.close_to_tray": "閉じるボタンでトレイに隠す（終了はトレイメニューから）",
+  "behaviour.close_hides": "閉じるボタンでウィンドウを隠す（終了はアイコンのメニューから）",
 
   "displays.title": "ディスプレイと詳細",
   "displays.name": "ディスプレイ {n}",
