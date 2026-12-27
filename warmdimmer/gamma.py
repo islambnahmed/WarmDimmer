@@ -11,6 +11,8 @@ import math
 import threading
 from dataclasses import dataclass
 
+from .i18n import t
+
 gdi32 = ctypes.windll.gdi32
 user32 = ctypes.windll.user32
 
@@ -54,7 +56,7 @@ class Monitor:
     @property
     def label(self):
         n = self.device.rsplit("DISPLAY", 1)[-1]
-        return f"Display {n}" + (" (primary)" if self.primary else "")
+        return t("displays.primary" if self.primary else "displays.name", n=n)
 
 
 def enumerate_monitors():

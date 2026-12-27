@@ -5,6 +5,11 @@ each of them properly.
 
 **[العربية](README.ar.md)**
 
+The interface speaks 15 languages: English, العربية, Deutsch, Español, Français,
+हिन्दी, Bahasa Indonesia, Italiano, 日本語, 한국어, Polski, Português (Brasil),
+Русский, Türkçe and 简体中文. It follows the Windows display language, and
+**Settings → Language** changes it on the spot.
+
 | | |
 |---|---|
 | **Warm** | Colour temperature from 6500 K down to 1500 K |
@@ -138,6 +143,8 @@ arrows, `home`, `end`, `pageup`, `pagedown`, `numpad0`–`numpad9`, punctuation.
 
 ![Settings tab](docs/settings.png)
 
+- **Language** — follow Windows or pick one; Arabic lays the window out from
+  right to left.
 - **Steps & ranges** — hotkey step size for warmth and brightness, the warmest
   and coolest limits, the darkest level, and the fade duration.
 - **Behaviour** — start with Windows, start minimised, close button hides.
@@ -151,6 +158,17 @@ arrows, `home`, `end`, `pageup`, `pagedown`, `numpad0`–`numpad9`, punctuation.
 Settings live in `%APPDATA%\WarmDimmer\config.json`. You can edit it by hand; a
 value that does not make sense is repaired at startup rather than stopping the
 app from opening.
+
+## Translating
+
+Each language is one file in [`warmdimmer/locales`](warmdimmer/locales). To fix a
+wording, edit the text on the right of the colon and leave the `{names}` in
+braces as they are. To add a language, copy `en.json`, translate it, and add a
+line to `LANGUAGES` in `warmdimmer/i18n.py`. Then check it with:
+
+```
+python -m unittest discover tests
+```
 
 ## Deliberately not included
 

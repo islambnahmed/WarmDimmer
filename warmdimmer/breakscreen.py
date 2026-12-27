@@ -7,8 +7,11 @@ and it never takes focus away from what you were typing into - it is a
 reminder, not a lock screen.
 """
 import tkinter as tk
+from tkinter import font as tkfont
 
+from . import i18n
 from .breaks import format_left
+from .i18n import t
 
 BG = "#0d0f13"
 TEXT = "#eceef2"
@@ -59,6 +62,7 @@ class BreakScreen:
         self._fade(0.0, 0.94)
 
     def _build(self, top, w, h, message):
+        family = i18n.font_family()
         c = tk.Canvas(top, bg=BG, highlightthickness=0, width=w, height=h)
         c.pack(fill="both", expand=True)
         self.canvas = c
@@ -68,24 +72,29 @@ class BreakScreen:
         self.arc = c.create_arc(cx - r, cy - r, cx + r, cy + r, start=90, extent=-359.9,
                                 style="arc", outline=ACCENT, width=self.px(9))
         self.count = c.create_text(cx, cy, text="", fill=TEXT,
-                                   font=("Segoe UI", self.px(30), "bold"))
-        c.create_text(cx, cy + r + self.px(46), text=message, fill=TEXT,
-                      font=("Segoe UI", self.px(17)))
+                                   font=(family, self.px(30), "bold"))
+        c.create_text(cx, cy + r + self.px(46), text=i18n.embed(message), fill=TEXT,
+                      font=(family, self.px(17)))
         c.create_text(cx, cy + r + self.px(78),
-                      text="Look at something far away and let your eyes relax",
-                      fill=MUTED, font=("Segoe UI", self.px(11)))
+                      text=i18n.embed(t("break.advice")),
+                      fill=MUTED, font=(family, self.px(11)))
 
         by = cy + r + self.px(126)
-        self._button(c, cx - self.px(88), by, "Skip", self.on_skip)
-        self._button(c, cx + self.px(88), by, "Postpone 5 min", self.on_postpone)
-        c.create_text(cx, by + self.px(52), text="Esc skips",
-                      fill=MUTED, font=("Segoe UI", self.px(9)))
+        font = (family, self.px(11), "bold")
+        labels = [(t("break.skip"), self.on_skip), (t("break.postpone"), self.on_postpone)]
+        bw = max([self.px(150)] + [tkfont.Font(root=top, font=font).measure(text) + self.px(32)
+                                   for text, _ in labels])
+        offset = (bw + self.px(26)) / 2
+        for (text, command), side in zip(labels, (1, -1) if i18n.is_rtl() else (-1, 1)):
+            self._button(c, cx + side * offset, by, text, command, bw, font)
+        c.create_text(cx, by + self.px(52), text=i18n.embed(t("break.esc")),
+                      fill=MUTED, font=(family, self.px(9)))
 
-    def _button(self, c, x, y, label, command):
-        w, h = self.px(150), self.px(38)
+    def _button(self, c, x, y, label, command, w, font):
+        h = self.px(38)
         rect = c.create_rectangle(x - w / 2, y - h / 2, x + w / 2, y + h / 2,
                                   fill=RING_BG, outline=RING_BG)
-        text = c.create_text(x, y, text=label, fill=TEXT, font=("Segoe UI", self.px(11), "bold"))
+        text = c.create_text(x, y, text=i18n.embed(label), fill=TEXT, font=font)
         for item in (rect, text):
             c.tag_bind(item, "<Button-1>", lambda e: command())
             c.tag_bind(item, "<Enter>", lambda e: (c.itemconfigure(rect, fill=ACCENT, outline=ACCENT),
@@ -112,7 +121,7 @@ class BreakScreen:
         if not self.visible or self.canvas is None:
             return
         try:
-            self.canvas.itemconfigure(self.count, text=format_left(seconds_left))
+            self.canvas.itemconfigure(self.count, text=i18n.embed(format_left(seconds_left)))
             frac = max(0.0, min(1.0, seconds_left / self.total))
             self.canvas.itemconfigure(self.arc, extent=-359.9 * frac)
             for top in self.windows:

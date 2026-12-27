@@ -9,12 +9,13 @@ import time
 import tkinter as tk
 import winreg
 
-from . import APP_NAME
-from .breaks import BreakTimer, IDLE, DUE
+from . import APP_NAME, i18n
+from .breaks import BreakTimer, DUE, format_left
 from .breakscreen import BreakScreen
 from .config import Config, APP_DIR
 from .gamma import GammaController, GammaWorker, gamma_range_unlocked, request_gamma_unlock
 from .hotkeys import HotkeyManager
+from .i18n import t
 from .overlay import DimOverlay
 from .textclarity import TextWorker
 from .tray import Tray
@@ -111,6 +112,7 @@ class WarmDimmerApp:
     def __init__(self):
         self.cfg = Config.load()
         self.cfg.clamp_state()
+        i18n.set_language(self.cfg["language"])
         self.temperature = self.cfg["temperature"]
         self.brightness = self.cfg["brightness"]
         self.enabled = bool(self.cfg["enabled"])
@@ -307,14 +309,14 @@ class WarmDimmerApp:
 
     # ------------------------------------------------------------ breaks
     def _break_summary(self):
-        from .breaks import format_left
         if not self.breaks.enabled:
             return None
         return format_left(self.breaks.seconds_left())
 
     def _break_started(self):
         self._break_warned = False
-        self.break_screen.show(self.gamma.monitors, self.cfg.get("break_message", ""),
+        self.break_screen.show(self.gamma.monitors,
+                               i18n.break_message(self.cfg.get("break_message", "")),
                                self.breaks.duration)
         self._emit("break")
 
@@ -370,7 +372,7 @@ class WarmDimmerApp:
                 elif (warn and not self._break_warned and self.breaks.enabled
                         and left <= warn):
                     self._break_warned = True
-                    self.tray.notify(f"Eye break in {left}s")
+                    self.tray.notify(t("break.notify", time=format_left(left)))
             self._emit("break_tick")
         except Exception:
             pass
@@ -448,6 +450,14 @@ class WarmDimmerApp:
         self.schedule_save()
         self._emit("settings")
         self._emit("state")
+
+    def set_language(self, choice):
+        """Switch the interface language at once, without a restart."""
+        self.cfg["language"] = choice
+        i18n.set_language(choice)
+        self.window.rebuild()
+        self.tray.refresh(rebuild_menu=True)
+        self.schedule_save()
 
     def set_monitor_enabled(self, device, enabled):
         def mutate(c):

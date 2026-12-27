@@ -16,6 +16,8 @@ import ctypes
 import ctypes.wintypes as wt
 import time
 
+from .i18n import t
+
 user32 = ctypes.windll.user32
 kernel32 = ctypes.windll.kernel32
 
@@ -238,7 +240,7 @@ class BreakTimer:
 def format_left(seconds):
     seconds = max(0, int(seconds))
     if seconds >= 3600:
-        return f"{seconds // 3600}h {(seconds % 3600) // 60:02d}m"
+        return t("time.hm", h=seconds // 3600, m=f"{(seconds % 3600) // 60:02d}")
     if seconds >= 60:
-        return f"{seconds // 60}m {seconds % 60:02d}s"
-    return f"{seconds}s"
+        return t("time.ms", m=seconds // 60, s=f"{seconds % 60:02d}")
+    return t("time.s", s=seconds)

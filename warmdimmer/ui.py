@@ -3,15 +3,17 @@ import copy
 import ctypes
 import os
 import tkinter as tk
+from tkinter import font as tkfont
 from tkinter import ttk
 
 from PIL import ImageTk
 
-from . import APP_NAME, __version__
+from . import APP_NAME, __version__, i18n
 from . import textclarity as tc
 from .breaks import DUE, format_left
 from .config import APP_DIR
 from .gamma import temperature_hex
+from .i18n import t
 from .tray import make_icon_image
 
 # ------------------------------------------------------------------ theme
@@ -28,12 +30,33 @@ GOOD = "#5ad19a"
 WARN = "#f2c94c"
 DANGER = "#ff6b6b"
 
-FONT = ("Segoe UI", 10)
-FONT_S = ("Segoe UI", 9)
-FONT_B = ("Segoe UI", 10, "bold")
-FONT_H = ("Segoe UI", 8, "bold")
-FONT_T = ("Segoe UI", 14, "bold")
-FONT_BIG = ("Segoe UI", 20, "bold")
+
+
+def apply_language():
+    """
+    Set the fonts and the reading direction for the current language.  Widgets
+    read these when they are created, so the window is rebuilt after a change.
+    START is the side a line of text begins on: left, or right in Arabic.
+    """
+    global FAMILY, FONT, FONT_S, FONT_B, FONT_H, FONT_T, FONT_BIG
+    global START, END, W, E
+    FAMILY = i18n.font_family()
+    FONT = (FAMILY, 10)
+    FONT_S = (FAMILY, 9)
+    FONT_B = (FAMILY, 10, "bold")
+    FONT_H = (FAMILY, 8, "bold")
+    FONT_T = (FAMILY, 14, "bold")
+    FONT_BIG = (FAMILY, 20, "bold")
+    START, END = ("right", "left") if i18n.is_rtl() else ("left", "right")
+    W, E = ("e", "w") if i18n.is_rtl() else ("w", "e")
+
+
+apply_language()
+
+
+def gap(start, end):
+    """A padx pair given in reading order."""
+    return (end, start) if i18n.is_rtl() else (start, end)
 
 
 def _dpi_scale():
@@ -50,7 +73,44 @@ def px(n):
     return int(round(n * S))
 
 
+BODY_WIDTH = px(364)      # room inside a card on the scrolling tabs
+
+
 # ------------------------------------------------------------------ widgets
+class _Localised:
+    """Passes text through i18n.layout, so right-to-left and unspaced scripts
+    are ordered and wrapped properly wherever the text is set."""
+
+    def __init__(self, master=None, **kw):
+        self._raw = kw.pop("text", "")
+        super().__init__(master, **kw)
+        self.configure(text=self._raw)
+
+    def configure(self, cnf=None, **kw):
+        if "text" in kw:
+            self._raw = kw["text"]
+        if "text" in kw or "font" in kw or "wraplength" in kw:
+            wrap = int(str(kw.get("wraplength", self.cget("wraplength"))))
+            font = kw.get("font", self.cget("font"))
+            kw["text"] = i18n.layout(
+                self._raw, lambda s: tkfont.Font(root=self, font=font).measure(s), wrap)
+        return super().configure(cnf, **kw)
+
+    config = configure
+
+
+class Label(_Localised, tk.Label):
+    pass
+
+
+class Button(_Localised, tk.Button):
+    pass
+
+
+class Checkbutton(_Localised, tk.Checkbutton):
+    pass
+
+
 class Slider(tk.Canvas):
     """Flat slider. Supports reversed ranges (from_ > to)."""
 
@@ -69,8 +129,9 @@ class Slider(tk.Canvas):
         self.bind("<B1-Motion>", self._drag)
         self.bind("<ButtonRelease-1>", lambda e: setattr(self, "_dragging", False))
         self.bind("<MouseWheel>", self._wheel)
-        self.bind("<Left>", lambda e: self._nudge(-1))
-        self.bind("<Right>", lambda e: self._nudge(+1))
+        self.rtl = i18n.is_rtl()         # runs from the right, like the text
+        self.bind("<Left>", lambda e: self._nudge(+1 if self.rtl else -1))
+        self.bind("<Right>", lambda e: self._nudge(-1 if self.rtl else +1))
 
     # geometry helpers
     def _lo_hi(self):
@@ -81,7 +142,9 @@ class Slider(tk.Canvas):
         return 0.0 if span == 0 else (self.value - self.from_) / span
 
     def _x_range(self):
-        return self.pad, max(self.pad + 1, self.winfo_width() - self.pad)
+        """Pixel positions of from_ and to."""
+        lo, hi = self.pad, max(self.pad + 1, self.winfo_width() - self.pad)
+        return (hi, lo) if self.rtl else (lo, hi)
 
     def _draw(self):
         self.delete("all")
@@ -91,7 +154,7 @@ class Slider(tk.Canvas):
         w = px(6)
         self.create_line(x0, y, x1, y, width=w, fill=self.track, capstyle="round")
         xk = x0 + (x1 - x0) * self._frac()
-        if xk - x0 > 1:
+        if abs(xk - x0) > 1:
             self.create_line(x0, y, xk, y, width=w, fill=self.fill, capstyle="round")
         r = px(9)
         self.create_oval(xk - r, y - r, xk + r, y + r, fill=self.knob, outline=self.fill, width=px(2))
@@ -159,7 +222,7 @@ class Toggle(tk.Canvas):
         self.create_rectangle(r, 0, w - r, h, fill=color, outline=color)
         pad = max(2, h // 8)
         k = h - 2 * pad
-        x = (w - h + pad) if self.value else pad
+        x = (w - h + pad) if self.value != i18n.is_rtl() else pad
         self.create_oval(x, pad, x + k, pad + k, fill="#ffffff", outline="#ffffff")
 
     def set(self, value, fire=False):
@@ -180,10 +243,11 @@ class Segmented(tk.Frame):
         self.muted = False      # True = still choosable, just not being applied
         self.buttons = []
         for i, text in enumerate(options):
-            b = tk.Label(self, text=text, font=FONT_S, cursor="hand2",
-                         padx=px(6), pady=px(5))
-            b.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else px(3), 0))
-            self.grid_columnconfigure(i, weight=1, minsize=(width // len(options)) if width else 0)
+            b = Label(self, text=text, font=FONT_S, cursor="hand2",
+                      padx=px(6), pady=px(5))
+            col = len(options) - 1 - i if i18n.is_rtl() else i
+            b.grid(row=0, column=col, sticky="ew", padx=gap(0 if i == 0 else px(3), 0))
+            self.grid_columnconfigure(col, weight=1, minsize=(width // len(options)) if width else 0)
             b.bind("<Button-1>", lambda e, i=i: self._click(i))
             self.buttons.append(b)
         self._paint()
@@ -255,8 +319,8 @@ class ScrollFrame(tk.Frame):
         self.inner.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(self._win, width=e.width))
         self.canvas.configure(yscrollcommand=self.vbar.set)
-        self.vbar.pack(side="right", fill="y")
-        self.canvas.pack(side="left", fill="both", expand=True)
+        self.vbar.pack(side=END, fill="y")
+        self.canvas.pack(side=START, fill="both", expand=True)
         self.canvas.bind("<Enter>", lambda e: self.canvas.bind_all("<MouseWheel>", self._wheel))
         self.canvas.bind("<Leave>", lambda e: self.canvas.unbind_all("<MouseWheel>"))
 
@@ -264,10 +328,55 @@ class ScrollFrame(tk.Frame):
         self.canvas.yview_scroll(-1 if e.delta > 0 else 1, "units")
 
 
+def field_grid(master, labels, field_chars, spin=True):
+    """
+    A grid of label + field pairs, filled column by column.  Two pairs sit side
+    by side when every label fits next to its field, one pair per row when the
+    language needs more room.  Returns (grid, place, wraplength), where
+    place(n) gives the grid options for the n-th label and the n-th field.
+    """
+    grid = tk.Frame(master, bg=PANEL)
+    grid.pack(fill="x")
+    field = tkfont.Font(root=master, font=FONT).measure("0") * field_chars + px(20 if spin else 4)
+    measure = tkfont.Font(root=master, font=FONT_S).measure
+    widest = max(measure(text) for text in labels) + px(4)
+    pairs = 2 if 2 * (widest + field + px(10)) <= BODY_WIDTH else 1
+    per_column = -(-len(labels) // pairs)
+    order = list(range(pairs * 2))
+    if i18n.is_rtl():
+        order.reverse()
+    # Spare width goes between the pairs, or after the only one.
+    for n in ((0, 2) if pairs == 2 else (1,)):
+        grid.grid_columnconfigure(order[n], weight=1)
+
+    def place(n):
+        row, col = n % per_column, (n // per_column) * 2
+        return (dict(row=row, column=order[col], sticky=W, pady=px(2)),
+                dict(row=row, column=order[col + 1], sticky=W, padx=gap(px(4), px(6)), pady=px(2)))
+
+    return grid, place, 0 if pairs == 2 else BODY_WIDTH - field - px(24)
+
+
+def button_flow(master, buttons, pady=0):
+    """Lay buttons out in reading order, starting a new row when one is full."""
+    row, used = None, 0
+    for b in buttons:
+        b.update_idletasks()
+        need = b.winfo_reqwidth()
+        first = row is None or used + px(6) + need > BODY_WIDTH
+        if first:
+            top = pady if row is None else px(6)
+            row, used = tk.Frame(master, bg=PANEL), 0
+            row.pack(fill="x", pady=(top, 0))
+        b.pack(in_=row, side=START, padx=gap(0 if first else px(6), 0))
+        b.lift(row)
+        used += need + (0 if first else px(6))
+
+
 def flat_button(master, text, command, primary=False, small=False, **kw):
     bg = ACCENT if primary else PANEL2
     fg = "#1a1206" if primary else TEXT
-    b = tk.Button(master, text=text, command=command, bg=bg, fg=fg,
+    b = Button(master, text=text, command=command, bg=bg, fg=fg,
                   activebackground=("#ffbf74" if primary else PANEL3), activeforeground=fg,
                   relief="flat", bd=0, cursor="hand2",
                   font=(FONT_S if small else FONT_B),
@@ -285,20 +394,22 @@ def card(parent, title, right_widget_factory=None, toggle_command=None, toggle_v
     outer = tk.Frame(parent, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
     head = tk.Frame(outer, bg=PANEL)
     head.pack(fill="x", padx=px(14), pady=(px(10), 0))
-    tk.Label(head, text=title.upper(), bg=PANEL, fg=MUTED, font=FONT_H).pack(side="left")
+    Label(head, text=i18n.upper(title), bg=PANEL, fg=MUTED, font=FONT_H).pack(side=START)
     toggle = None
     if toggle_command is not None:
         toggle = Toggle(head, value=toggle_value, command=toggle_command, small=True, bg=PANEL)
-        toggle.pack(side="right")
+        toggle.pack(side=END)
     if right_widget_factory:
-        right_widget_factory(head).pack(side="right", padx=(0, px(8) if toggle else 0))
+        right_widget_factory(head).pack(side=END, padx=gap(0, px(8) if toggle else 0))
     body = tk.Frame(outer, bg=PANEL)
     body.pack(fill="both", expand=True, padx=px(14), pady=(px(6), px(12)))
     return (outer, body, toggle) if toggle_command is not None else (outer, body)
 
 
-def dark_entry(master, textvariable=None, width=18):
-    return tk.Entry(master, textvariable=textvariable, width=width, bg=PANEL2, fg=TEXT,
+def dark_entry(master, textvariable=None, width=18, prose=False):
+    """prose is for words in the user's language, as opposed to key names."""
+    return tk.Entry(master, textvariable=textvariable, width=width,
+                    justify=START if prose else "left", bg=PANEL2, fg=TEXT,
                     insertbackground=TEXT, relief="flat", font=FONT,
                     highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT)
 
@@ -310,11 +421,22 @@ def dark_spin(master, textvariable, from_, to, inc=1, width=7):
                       highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT)
 
 
-def dark_check(master, text, variable, command=None):
-    return tk.Checkbutton(master, text=text, variable=variable, command=command,
-                          bg=PANEL, fg=TEXT, selectcolor=PANEL2, activebackground=PANEL,
-                          activeforeground=TEXT, font=FONT, relief="flat", bd=0,
-                          highlightthickness=0, cursor="hand2", anchor="w")
+def dark_check(master, text, variable, command=None, wrap=330):
+    look = dict(bg=PANEL, fg=TEXT, font=FONT, cursor="hand2",
+                wraplength=px(wrap), justify=START)
+    box = dict(variable=variable, command=command, selectcolor=PANEL2,
+               activebackground=PANEL, activeforeground=TEXT, relief="flat", bd=0,
+               highlightthickness=0)
+    if not i18n.is_rtl():
+        return Checkbutton(master, text=text, anchor=W, **look, **box)
+    # Tk can only draw the box to the left of its text.
+    row = tk.Frame(master, bg=PANEL)
+    check = Checkbutton(row, **look, **box)
+    check.pack(side=START)
+    label = Label(row, text=text, **look)
+    label.pack(side=START)
+    label.bind("<Button-1>", lambda e: check.invoke())
+    return row
 
 
 class TextPrompt(tk.Toplevel):
@@ -327,16 +449,16 @@ class TextPrompt(tk.Toplevel):
         self.resizable(False, False)
         self.transient(master)
         self.configure(highlightbackground=BORDER, highlightthickness=1)
-        tk.Label(self, text=label, bg=PANEL, fg=TEXT, font=FONT).pack(padx=px(16), pady=(px(14), px(6)), anchor="w")
+        Label(self, text=label, bg=PANEL, fg=TEXT, font=FONT).pack(padx=px(16), pady=(px(14), px(6)), anchor=W)
         self.var = tk.StringVar(value=initial)
-        e = dark_entry(self, self.var, width=26)
+        e = dark_entry(self, self.var, width=26, prose=True)
         e.pack(padx=px(16), fill="x")
         e.icursor("end")
         e.select_range(0, "end")
         row = tk.Frame(self, bg=PANEL)
         row.pack(padx=px(16), pady=px(12), fill="x")
-        flat_button(row, "OK", self._ok, primary=True, small=True).pack(side="right")
-        flat_button(row, "Cancel", self.destroy, small=True).pack(side="right", padx=(0, px(8)))
+        flat_button(row, t("ok"), self._ok, primary=True, small=True).pack(side=END)
+        flat_button(row, t("cancel"), self.destroy, small=True).pack(side=END, padx=gap(0, px(8)))
         self.bind("<Return>", lambda e: self._ok())
         self.bind("<Escape>", lambda e: self.destroy())
         dark_title_bar(self)
@@ -362,11 +484,7 @@ class MainWindow:
         root.title(APP_NAME)
         root.configure(bg=BG)
         root.resizable(False, False)
-        # Tall enough for the Control tab's status line, which the third tab
-        # had squeezed down to a single unreadable pixel; capped so the window
-        # still fits on a short screen at high DPI.
-        height = min(px(672), root.winfo_screenheight() - px(70))
-        root.geometry(f"{px(440)}x{height}")
+        root.geometry(f"{px(440)}x{px(672)}")
         root.protocol("WM_DELETE_WINDOW", app.on_close_request)
         root.bind("<Escape>", lambda e: app.hide_window())
         try:
@@ -376,44 +494,62 @@ class MainWindow:
         self._icon_img = ImageTk.PhotoImage(make_icon_image(app.temperature, app.brightness, True, 64))
         root.iconphoto(True, self._icon_img)
 
+        self._text_jobs = {"rendering": None, "size": None}
+        self._text_busy = {}
+        self.text_error = None      # (translation key, values, technical detail)
+        self._build("control")
+        self._resync_enabled_sections(tc.read_state())
+        dark_title_bar(root)
+        app.add_listener(self.on_event)
+
+    def _build(self, tab):
+        apply_language()
+        self.page = tk.Frame(self.root, bg=BG)
+        self.page.pack(fill="both", expand=True)
         self._build_header()
         self._build_tabs()
         self._build_control_tab()
         self._build_break_tab()
         self._build_text_tab()
         self._build_settings_tab()
-        self._show_tab("control")
-        dark_title_bar(root)
-
-        app.add_listener(self.on_event)
+        self._show_tab(tab)
         self.on_event("state")
         self.on_event("limited")
         self.on_event("settings")
+        self._fit_height()
+
+    def rebuild(self):
+        """Draw everything again after a language change, on the same tab."""
+        for section, job in self._text_jobs.items():
+            if job is not None:           # an edit still waiting for its delay
+                self.root.after_cancel(job[0])
+                self._text_apply(job[1])
+        self.page.destroy()
+        self._build(self.tab)
 
     # ---------------------------------------------------------- header
     def _build_header(self):
-        h = tk.Frame(self.root, bg=BG)
+        h = tk.Frame(self.page, bg=BG)
         h.pack(fill="x", padx=px(18), pady=(px(16), px(8)))
-        tk.Label(h, text=APP_NAME, bg=BG, fg=TEXT, font=FONT_T).pack(side="left")
-        tk.Label(h, text=f"v{__version__}", bg=BG, fg=MUTED, font=FONT_S).pack(side="left", padx=(px(8), 0), pady=(px(5), 0))
+        Label(h, text=APP_NAME, bg=BG, fg=TEXT, font=FONT_T).pack(side=START)
+        Label(h, text=f"v{__version__}", bg=BG, fg=MUTED, font=FONT_S).pack(side=START, padx=gap(px(8), 0), pady=(px(5), 0))
         self.toggle = Toggle(h, value=self.app.enabled, command=lambda v: self.app.toggle(v))
-        self.toggle.pack(side="right")
-        self.toggle_label = tk.Label(h, text="ON", bg=BG, fg=ACCENT, font=FONT_B)
-        self.toggle_label.pack(side="right", padx=(0, px(10)))
+        self.toggle.pack(side=END)
+        self.toggle_label = Label(h, text=t("on"), bg=BG, fg=ACCENT, font=FONT_B)
+        self.toggle_label.pack(side=END, padx=gap(0, px(10)))
 
     def _build_tabs(self):
-        bar = tk.Frame(self.root, bg=BG)
+        bar = tk.Frame(self.page, bg=BG)
         bar.pack(fill="x", padx=px(18))
         self.tab_buttons = {}
-        for key, text in (("control", "Control"), ("break", "Break"),
-                          ("text", "Text"), ("settings", "Settings")):
-            b = tk.Label(bar, text=text, bg=BG, fg=MUTED, font=FONT_B, cursor="hand2",
+        for key, text in [(k, t("tab." + k)) for k in ("control", "break", "text", "settings")]:
+            b = Label(bar, text=text, bg=BG, fg=MUTED, font=FONT_B, cursor="hand2",
                          padx=px(4), pady=px(6))
-            b.pack(side="left", padx=(0, px(16)))
+            b.pack(side=START, padx=gap(0, px(16)))
             b.bind("<Button-1>", lambda e, k=key: self._show_tab(k))
             self.tab_buttons[key] = b
         self.tab_frames = {}
-        self.tab_area = tk.Frame(self.root, bg=BG)
+        self.tab_area = tk.Frame(self.page, bg=BG)
         self.tab_area.pack(fill="both", expand=True)
         self.tab_frames["control"] = tk.Frame(self.tab_area, bg=BG)
         self.break_scroll = ScrollFrame(self.tab_area)
@@ -424,6 +560,7 @@ class MainWindow:
         self.tab_frames["settings"] = self.settings_scroll
 
     def _show_tab(self, key):
+        self.tab = key
         # ScrollFrame grabs the wheel with bind_all; drop it before switching
         # so the hidden tab does not keep stealing scroll events.
         try:
@@ -450,60 +587,78 @@ class MainWindow:
 
         # warmth
         c, body, self.warmth_toggle = card(
-            f, "Warmth", toggle_value=cfg["warmth_enabled"],
+            f, t("warmth.title"), toggle_value=cfg["warmth_enabled"],
             toggle_command=lambda v: self.app.set_section_enabled("warmth", v))
         c.pack(fill="x", **pad)
         row = tk.Frame(body, bg=PANEL)
         row.pack(fill="x")
-        tk.Label(row, text="Color temperature", bg=PANEL, fg=TEXT, font=FONT).pack(side="left", anchor="s", pady=(0, px(4)))
-        self.temp_value = tk.Label(row, text="", bg=PANEL, fg=ACCENT, font=FONT_BIG)
-        self.temp_value.pack(side="right")
+        Label(row, text=t("warmth.label"), bg=PANEL, fg=TEXT, font=FONT).pack(side=START, anchor="s", pady=(0, px(4)))
+        self.temp_value = Label(row, text="", bg=PANEL, fg=ACCENT, font=FONT_BIG)
+        self.temp_value.pack(side=END)
         self.temp_slider = Slider(body, cfg["temperature_max"], cfg["temperature_min"],
                                   value=self.app.temperature, step=50,
                                   command=lambda v: self.app.set_values(temperature=v))
         self.temp_slider.pack(fill="x", pady=(px(2), 0))
         hint = tk.Frame(body, bg=PANEL)
         hint.pack(fill="x")
-        tk.Label(hint, text="Cool / neutral", bg=PANEL, fg=MUTED, font=FONT_S).pack(side="left")
-        tk.Label(hint, text="Warm", bg=PANEL, fg=MUTED, font=FONT_S).pack(side="right")
+        Label(hint, text=t("warmth.low"), bg=PANEL, fg=MUTED, font=FONT_S).pack(side=START)
+        Label(hint, text=t("warmth.high"), bg=PANEL, fg=MUTED, font=FONT_S).pack(side=END)
 
         # dimmer
         c, body, self.dimmer_toggle = card(
-            f, "Dimmer", toggle_value=cfg["dimmer_enabled"],
+            f, t("dimmer.title"), toggle_value=cfg["dimmer_enabled"],
             toggle_command=lambda v: self.app.set_section_enabled("dimmer", v))
         c.pack(fill="x", **pad)
         row = tk.Frame(body, bg=PANEL)
         row.pack(fill="x")
-        tk.Label(row, text="Brightness", bg=PANEL, fg=TEXT, font=FONT).pack(side="left", anchor="s", pady=(0, px(4)))
-        self.bright_value = tk.Label(row, text="", bg=PANEL, fg=BRIGHT, font=FONT_BIG)
-        self.bright_value.pack(side="right")
+        Label(row, text=t("dimmer.label"), bg=PANEL, fg=TEXT, font=FONT).pack(side=START, anchor="s", pady=(0, px(4)))
+        self.bright_value = Label(row, text="", bg=PANEL, fg=BRIGHT, font=FONT_BIG)
+        self.bright_value.pack(side=END)
         self.bright_slider = Slider(body, cfg["brightness_min"], 100, value=self.app.brightness, step=1,
                                     fill=BRIGHT, command=lambda v: self.app.set_values(brightness=v))
         self.bright_slider.pack(fill="x", pady=(px(2), 0))
         hint = tk.Frame(body, bg=PANEL)
         hint.pack(fill="x")
-        tk.Label(hint, text="Dark", bg=PANEL, fg=MUTED, font=FONT_S).pack(side="left")
-        tk.Label(hint, text="Full", bg=PANEL, fg=MUTED, font=FONT_S).pack(side="right")
+        Label(hint, text=t("dimmer.low"), bg=PANEL, fg=MUTED, font=FONT_S).pack(side=START)
+        Label(hint, text=t("dimmer.high"), bg=PANEL, fg=MUTED, font=FONT_S).pack(side=END)
 
         # presets
         def add_btn(head):
-            return flat_button(head, "+ Save current", self._add_preset, small=True)
+            return flat_button(head, t("presets.save"), self._add_preset, small=True)
 
-        c, body = card(f, "Presets", add_btn)
+        c, body = card(f, t("presets.title"), add_btn)
         c.pack(fill="x", **pad)
         self.preset_grid = tk.Frame(body, bg=PANEL)
         self.preset_grid.pack(fill="x")
-        tk.Label(body, text="Right-click a preset to overwrite, rename, reorder or delete.",
-                 bg=PANEL, fg=MUTED, font=FONT_S).pack(anchor="w", pady=(px(6), 0))
+        Label(body, text=t("presets.hint"), bg=PANEL, fg=MUTED, font=FONT_S,
+                 wraplength=px(370), justify=START).pack(anchor=W, pady=(px(6), 0))
         self._rebuild_presets()
 
         # footer
         foot = tk.Frame(f, bg=BG)
         foot.pack(fill="x", side="bottom", padx=px(18), pady=px(14))
-        self.status = tk.Label(foot, text="", bg=BG, fg=MUTED, font=FONT_S, justify="left",
-                               anchor="w", wraplength=px(280))
-        self.status.pack(side="left", fill="x", expand=True)
-        flat_button(foot, "Hide to tray", self.app.hide_window, small=True).pack(side="right")
+        flat_button(foot, t("hide_to_tray"), self.app.hide_window, small=True).pack(side=END)
+        self.status = Label(foot, text="", bg=BG, fg=MUTED, font=FONT_S, justify=START,
+                               anchor=W, wraplength=px(280))
+        self.status.pack(side=START, fill="x", expand=True)
+        self.status.bind("<Configure>", lambda e: self._fit_status(e.width))
+
+    def _fit_height(self):
+        """
+        Tall enough for everything on the Control tab, which does not scroll
+        and whose text takes more lines in some languages; capped so the
+        window still fits on a short screen at high DPI.
+        """
+        self.root.update_idletasks()
+        need = (self.page.winfo_reqheight() - self.tab_area.winfo_reqheight()
+                + self.tab_frames["control"].winfo_reqheight())
+        height = min(max(px(672), need), self.root.winfo_screenheight() - px(70))
+        self.root.geometry(f"{px(440)}x{height}")
+
+    def _fit_status(self, width):
+        """Wrap to whatever the button beside it leaves free."""
+        if width > px(60) and int(str(self.status.cget("wraplength"))) != width:
+            self.status.configure(wraplength=width)
 
     def _rebuild_presets(self):
         for w in self.preset_grid.winfo_children():
@@ -513,10 +668,11 @@ class MainWindow:
             self.preset_grid.grid_columnconfigure(i, weight=1, uniform="p")
         self.preset_buttons = []
         for i, p in enumerate(self.cfg["presets"]):
-            b = tk.Button(self.preset_grid, text=p["name"], bg=PANEL2, fg=TEXT, relief="flat", bd=0,
+            b = Button(self.preset_grid, text=i18n.preset_name(p["name"]), bg=PANEL2, fg=TEXT, relief="flat", bd=0,
                           activebackground=PANEL3, activeforeground=TEXT, font=FONT_B, cursor="hand2",
                           pady=px(7), command=lambda i=i: self.app.apply_preset(i))
-            b.grid(row=i // cols, column=i % cols, sticky="ew", padx=px(3), pady=px(3))
+            col = cols - 1 - i % cols if i18n.is_rtl() else i % cols
+            b.grid(row=i // cols, column=col, sticky="ew", padx=px(3), pady=px(3))
             b.bind("<Button-3>", lambda e, i=i: self._preset_menu(e, i))
             self.preset_buttons.append(b)
         self._highlight_presets()
@@ -533,94 +689,101 @@ class MainWindow:
         m = tk.Menu(self.root, tearoff=0, bg=PANEL2, fg=TEXT, activebackground=ACCENT,
                     activeforeground="#1a1206", relief="flat", bd=0, font=FONT)
         p = self.cfg["presets"][i]
-        m.add_command(label=f"{p['name']}  ({p['temperature']}K / {p['brightness']}%)", state="disabled")
+
+        def add(text, command=None, **kw):
+            m.add_command(label=i18n.embed(text), command=command, **kw)
+
+        add(f"{i18n.preset_name(p['name'])}  ({p['temperature']}K / {p['brightness']}%)",
+            state="disabled")
         m.add_separator()
-        m.add_command(label="Overwrite with current values", command=lambda: self.app.overwrite_preset(i))
-        m.add_command(label="Rename", command=lambda: self._rename_preset(i))
-        m.add_command(label="Move left", command=lambda: self.app.move_preset(i, -1))
-        m.add_command(label="Move right", command=lambda: self.app.move_preset(i, +1))
+        add(t("presets.overwrite"), lambda: self.app.overwrite_preset(i))
+        add(t("presets.rename"), lambda: self._rename_preset(i))
+        add(t("presets.move_before"), lambda: self.app.move_preset(i, -1))
+        add(t("presets.move_after"), lambda: self.app.move_preset(i, +1))
         m.add_separator()
-        m.add_command(label="Delete", command=lambda: self.app.delete_preset(i))
+        add(t("presets.delete"), lambda: self.app.delete_preset(i))
         m.tk_popup(e.x_root, e.y_root)
 
     def _add_preset(self):
-        name = TextPrompt(self.root, "New preset", "Preset name:",
+        name = TextPrompt(self.root, t("presets.new_title"), t("presets.new_label"),
                           f"{self.app.temperature}K / {self.app.brightness}%").result
         if name:
             self.app.add_preset(name)
 
     def _rename_preset(self, i):
-        name = TextPrompt(self.root, "Rename preset", "New name:", self.cfg["presets"][i]["name"]).result
+        name = TextPrompt(self.root, t("presets.rename_title"), t("presets.rename_label"),
+                          i18n.preset_name(self.cfg["presets"][i]["name"])).result
         if name:
             self.app.rename_preset(i, name)
 
     # ---------------------------------------------------------- break tab
     def _build_break_tab(self):
         f = self.break_scroll.inner
-        pad = dict(padx=(px(18), px(10)), pady=(px(8), 0))
+        pad = dict(padx=gap(px(18), px(10)), pady=(px(8), 0))
         cfg = self.cfg
 
         c, body, self.break_toggle = card(
-            f, "Eye rest reminder", toggle_value=cfg["break_enabled"],
+            f, t("break.title"), toggle_value=cfg["break_enabled"],
             toggle_command=lambda v: self.app.set_break_enabled(v))
         c.pack(fill="x", **pad)
 
-        self.break_countdown = tk.Label(body, text="", bg=PANEL, fg=ACCENT, font=FONT_BIG)
-        self.break_countdown.pack(anchor="w")
-        self.break_state = tk.Label(body, text="", bg=PANEL, fg=MUTED, font=FONT_S,
-                                    anchor="w", wraplength=px(340), justify="left")
+        self.break_countdown = Label(body, text="", bg=PANEL, fg=ACCENT, font=FONT_BIG)
+        self.break_countdown.pack(anchor=W)
+        self.break_state = Label(body, text="", bg=PANEL, fg=MUTED, font=FONT_S,
+                                    anchor=W, wraplength=px(340), justify=START)
         self.break_state.pack(fill="x")
 
-        row = tk.Frame(body, bg=PANEL)
-        row.pack(fill="x", pady=(px(10), 0))
-        flat_button(row, "Take a break now", self.app.take_break_now,
-                    primary=True, small=True).pack(side="left")
-        flat_button(row, "Postpone 5 min", lambda: self.app._postpone_break(),
-                    small=True).pack(side="left", padx=(px(6), 0))
+        button_flow(body, [
+            flat_button(body, t("break.now"), self.app.take_break_now, primary=True, small=True),
+            flat_button(body, t("break.postpone"), self.app._postpone_break, small=True),
+        ], pady=px(10))
 
-        c, body = card(f, "Timing")
+        c, body = card(f, t("break.timing"))
         c.pack(fill="x", **pad)
-        grid = tk.Frame(body, bg=PANEL)
-        grid.pack(fill="x")
         self.break_vars = {}
         fields = [
-            ("break_interval_min", "Every (minutes)", 1, 240, 1),
-            ("break_duration_s", "Rest for (seconds)", 5, 900, 5),
-            ("break_idle_reset_s", "Away counts as rest after (s)", 30, 3600, 30),
-            ("break_notify_before_s", "Warn me before (s, 0 = off)", 0, 300, 5),
+            ("break_interval_min", t("break.every"), 1, 240, 1),
+            ("break_duration_s", t("break.rest_for"), 5, 900, 5),
+            ("break_idle_reset_s", t("break.away"), 30, 3600, 30),
+            ("break_notify_before_s", t("break.warn"), 0, 300, 5),
         ]
+        grid = tk.Frame(body, bg=PANEL)
+        grid.pack(fill="x")
+        grid.grid_columnconfigure(1 if i18n.is_rtl() else 0, minsize=px(186))
+        if i18n.is_rtl():
+            grid.grid_columnconfigure(0, weight=1)
         for n, (key, label, lo, hi, inc) in enumerate(fields):
-            tk.Label(grid, text=label, bg=PANEL, fg=MUTED, font=FONT_S, anchor="w",
-                     width=26).grid(row=n, column=0, sticky="w", pady=px(2))
+            Label(grid, text=label, bg=PANEL, fg=MUTED, font=FONT_S, wraplength=px(270),
+                  justify=START).grid(row=n, column=1 if i18n.is_rtl() else 0, sticky=W,
+                                      padx=gap(0, px(8)), pady=px(2))
             var = tk.StringVar(value=str(cfg[key]))
             self.break_vars[key] = var
-            dark_spin(grid, var, lo, hi, inc, width=6).grid(row=n, column=1, sticky="w", pady=px(2))
-        tk.Label(body, text="The 20-20-20 habit is 20 minutes of work, then 20 seconds "
-                            "looking at something far away.",
-                 bg=PANEL, fg=MUTED, font=FONT_S, anchor="w",
-                 wraplength=px(340), justify="left").pack(fill="x", pady=(px(6), 0))
+            dark_spin(grid, var, lo, hi, inc, width=6).grid(
+                row=n, column=0 if i18n.is_rtl() else 1, sticky=W, pady=px(2))
+        Label(body, text=t("break.habit"),
+                 bg=PANEL, fg=MUTED, font=FONT_S, anchor=W,
+                 wraplength=px(340), justify=START).pack(fill="x", pady=(px(6), 0))
 
         self.var_skip_fullscreen = tk.BooleanVar(value=bool(cfg.get("break_skip_fullscreen", True)))
-        dark_check(body, "Wait if something is full screen", self.var_skip_fullscreen,
+        dark_check(body, t("break.wait_fullscreen"), self.var_skip_fullscreen,
                    lambda: self.app.update_settings(
-                       break_skip_fullscreen=self.var_skip_fullscreen.get())).pack(anchor="w",
+                       break_skip_fullscreen=self.var_skip_fullscreen.get())).pack(anchor=W,
                                                                                    pady=(px(6), 0))
-        tk.Label(body, text="Video calls, games and films are left alone. The reminder waits "
-                            "and appears as soon as you are out.",
-                 bg=PANEL, fg=MUTED, font=FONT_S, anchor="w",
-                 wraplength=px(340), justify="left").pack(fill="x")
+        Label(body, text=t("break.wait_fullscreen_hint"),
+                 bg=PANEL, fg=MUTED, font=FONT_S, anchor=W,
+                 wraplength=px(340), justify=START).pack(fill="x")
 
         row = tk.Frame(body, bg=PANEL)
         row.pack(fill="x", pady=(px(8), 0))
-        tk.Label(row, text="Message", bg=PANEL, fg=MUTED, font=FONT_S).pack(side="left")
-        self.break_msg = tk.StringVar(value=cfg.get("break_message", ""))
-        dark_entry(row, self.break_msg, width=24).pack(side="left", fill="x",
-                                                       expand=True, padx=(px(8), px(8)))
-        flat_button(row, "Apply", self._apply_break_settings, small=True).pack(side="right")
+        Label(row, text=t("break.message"), bg=PANEL, fg=MUTED, font=FONT_S).pack(side=START)
+        self.break_msg = tk.StringVar(value=i18n.break_message(cfg.get("break_message", "")))
+        flat_button(row, t("apply"), self._apply_break_settings, small=True).pack(side=END)
+        dark_entry(row, self.break_msg, width=24, prose=True).pack(
+            side=START, fill="x", expand=True, padx=px(8))
 
-        c, body = card(f, "So far")
+        c, body = card(f, t("break.so_far"))
         c.pack(fill="x", **pad)
-        self.break_stats = tk.Label(body, text="", bg=PANEL, fg=MUTED, font=FONT_S, anchor="w")
+        self.break_stats = Label(body, text="", bg=PANEL, fg=MUTED, font=FONT_S, anchor=W)
         self.break_stats.pack(fill="x")
         tk.Frame(f, bg=BG, height=px(12)).pack()
         self._refresh_break()
@@ -632,10 +795,11 @@ class MainWindow:
                 vals[k] = int(float(var.get()))
             except ValueError:
                 pass
-        vals["break_message"] = (self.break_msg.get() or "Time to rest your eyes")[:80]
+        vals["break_message"] = i18n.store_break_message(self.break_msg.get()[:80])
         self.app.update_settings(**vals)
         for k, var in self.break_vars.items():
             var.set(str(self.cfg[k]))
+        self.break_msg.set(i18n.break_message(self.cfg["break_message"]))
         self.app.breaks.reset()
         self._refresh_break()
 
@@ -643,32 +807,27 @@ class MainWindow:
         b = self.app.breaks
         self.break_toggle.set(self.cfg["break_enabled"])
         if not b.enabled:
-            self.break_countdown.configure(text="Off", fg=MUTED)
+            self.break_countdown.configure(text=t("off"), fg=MUTED)
             self.break_state.configure(
-                text="Turn this on and the app will remind you to look away from the screen.")
+                text=t("break.off_hint"))
         elif b.state == DUE:
             self.break_countdown.configure(text=format_left(b.seconds_left()), fg=ACCENT)
-            self.break_state.configure(text="Resting now.")
+            self.break_state.configure(text=t("break.resting"))
         elif b.deferred:
-            self.break_countdown.configure(text="Waiting", fg=WARN)
+            self.break_countdown.configure(text=t("break.waiting"), fg=WARN)
             self.break_state.configure(
-                text="A break is due, but something is running full screen. "
-                     "It will appear as soon as you are out of it.")
+                text=t("break.waiting_hint"))
         else:
             self.break_countdown.configure(text=format_left(b.seconds_left()), fg=ACCENT)
             self.break_state.configure(
-                text=f"until the next break, every {b.interval // 60} minutes for "
-                     f"{b.duration} seconds. The clock pauses while you are away from the machine.")
-        self.break_stats.configure(text=f"{b.taken} breaks taken, {b.skipped} skipped this session.")
+                text=t("break.counting"))
+        self.break_stats.configure(text=t("break.stats", taken=b.taken, skipped=b.skipped))
 
     # ---------------------------------------------------------- text tab
     def _build_text_tab(self):
         f = self.text_scroll.inner
-        pad = dict(padx=(px(18), px(10)), pady=(px(8), 0))
-        self._text_jobs = {"rendering": None, "size": None}
-        self._text_busy = {}
+        pad = dict(padx=gap(px(18), px(10)), pady=(px(8), 0))
         self._text_loading = False
-        self.text_error = ""
         st = tc.read_state()
 
         # Seed the saved values from the live system the first time only, so a
@@ -680,120 +839,112 @@ class MainWindow:
 
         # --- rendering ---------------------------------------------------
         c, body, self.rendering_toggle = card(
-            f, "Rendering", toggle_value=self.cfg["text_rendering_enabled"],
+            f, t("text.rendering"), toggle_value=self.cfg["text_rendering_enabled"],
             toggle_command=lambda v: self._text_section_toggle("rendering", v))
         c.pack(fill="x", **pad)
 
-        tk.Label(body, text="Smoothing", bg=PANEL, fg=MUTED, font=FONT_S,
-                 anchor="w").pack(fill="x")
+        Label(body, text=t("text.smoothing"), bg=PANEL, fg=MUTED, font=FONT_S,
+                 anchor=W).pack(fill="x")
         self.smoothing_seg = Segmented(
-            body, ["Off", "Greyscale", "ClearType"],
+            body, [t("off"), t("text.greyscale"), "ClearType"],
             command=lambda i: self._text_change("smoothing"))
         self.smoothing_seg.pack(fill="x", pady=(px(3), px(10)))
 
         row = tk.Frame(body, bg=PANEL)
         row.pack(fill="x")
-        tk.Label(row, text="Contrast", bg=PANEL, fg=TEXT, font=FONT).pack(side="left")
-        self.contrast_value = tk.Label(row, text="", bg=PANEL, fg=ACCENT, font=FONT_B)
-        self.contrast_value.pack(side="right")
+        Label(row, text=t("text.contrast"), bg=PANEL, fg=TEXT, font=FONT).pack(side=START)
+        self.contrast_value = Label(row, text="", bg=PANEL, fg=ACCENT, font=FONT_B)
+        self.contrast_value.pack(side=END)
         self.contrast_slider = Slider(
             body, tc.CONTRAST_MIN, tc.CONTRAST_MAX, value=st["contrast"], step=50,
             command=lambda v: self._text_change("contrast"))
         self.contrast_slider.pack(fill="x")
         hint = tk.Frame(body, bg=PANEL)
         hint.pack(fill="x")
-        tk.Label(hint, text="Lighter strokes", bg=PANEL, fg=MUTED, font=FONT_S).pack(side="left")
-        tk.Label(hint, text="Heavier, sharper", bg=PANEL, fg=MUTED, font=FONT_S).pack(side="right")
+        Label(hint, text=t("text.contrast_low"), bg=PANEL, fg=MUTED, font=FONT_S).pack(side=START)
+        Label(hint, text=t("text.contrast_high"), bg=PANEL, fg=MUTED, font=FONT_S).pack(side=END)
 
         row = tk.Frame(body, bg=PANEL)
         row.pack(fill="x", pady=(px(10), 0))
-        tk.Label(row, text="Subpixel order", bg=PANEL, fg=MUTED, font=FONT_S).pack(side="left")
+        Label(row, text=t("text.subpixel"), bg=PANEL, fg=MUTED, font=FONT_S).pack(side=START)
         self.orient_seg = Segmented(row, ["RGB", "BGR"], width=px(120),
                                     command=lambda i: self._text_change("orientation"))
-        self.orient_seg.pack(side="right")
+        self.orient_seg.pack(side=END)
 
-        self.preview = tk.Label(
-            body, text="Sharp text is easy on the eyes  ·  0123456789",
-            bg=PANEL2, fg=TEXT, font=("Segoe UI", 11), pady=px(10), padx=px(10),
-            anchor="w", wraplength=px(330), justify="left")
+        self.preview = Label(
+            body, text=t("text.preview"),
+            bg=PANEL2, fg=TEXT, font=(FAMILY, 11), pady=px(10), padx=px(10),
+            anchor=W, wraplength=px(330), justify=START)
         self.preview.pack(fill="x", pady=(px(10), 0))
-        tk.Label(body, text="Rendering changes apply to text drawn from now on. "
-                            "Some apps only repaint after you restart them.",
-                 bg=PANEL, fg=MUTED, font=FONT_S, anchor="w",
-                 wraplength=px(340), justify="left").pack(fill="x", pady=(px(6), 0))
+        Label(body, text=t("text.rendering_hint"),
+                 bg=PANEL, fg=MUTED, font=FONT_S, anchor=W,
+                 wraplength=px(340), justify=START).pack(fill="x", pady=(px(6), 0))
 
         # --- size --------------------------------------------------------
         c, body, self.size_toggle = card(
-            f, "Size", toggle_value=self.cfg["text_size_enabled"],
+            f, t("text.size"), toggle_value=self.cfg["text_size_enabled"],
             toggle_command=lambda v: self._text_section_toggle("size", v))
         c.pack(fill="x", **pad)
 
         row = tk.Frame(body, bg=PANEL)
         row.pack(fill="x")
-        tk.Label(row, text="Windows text scale", bg=PANEL, fg=TEXT, font=FONT).pack(side="left")
-        self.scale_value = tk.Label(row, text="", bg=PANEL, fg=ACCENT, font=FONT_B)
-        self.scale_value.pack(side="right")
+        Label(row, text=t("text.scale"), bg=PANEL, fg=TEXT, font=FONT).pack(side=START)
+        self.scale_value = Label(row, text="", bg=PANEL, fg=ACCENT, font=FONT_B)
+        self.scale_value.pack(side=END)
         self.scale_slider = Slider(
             body, tc.SCALE_MIN, tc.SCALE_MAX, value=st["text_scale"], step=5,
             command=lambda v: self._text_change("scale"))
         self.scale_slider.pack(fill="x")
 
-        tk.Label(body, text="UI element text size (points)", bg=PANEL, fg=MUTED,
-                 font=FONT_S, anchor="w").pack(fill="x", pady=(px(12), px(4)))
-        grid = tk.Frame(body, bg=PANEL)
-        grid.pack(fill="x")
-        for i in (1, 3):
-            grid.grid_columnconfigure(i, weight=1)
+        Label(body, text=t("text.elements"), bg=PANEL, fg=MUTED,
+                 font=FONT_S, anchor=W).pack(fill="x", pady=(px(12), px(4)))
+        labels = [t("text.font." + key) for key in tc.FONT_KEYS]
+        grid, place, wrap = field_grid(body, labels, 6)
         self.font_vars = {}
-        for n, (key, label, _) in enumerate(tc.FONT_ELEMENTS):
-            r, col = n % 3, (n // 3) * 2
-            tk.Label(grid, text=label, bg=PANEL, fg=MUTED, font=FONT_S, anchor="w",
-                     width=13).grid(row=r, column=col, sticky="w", pady=px(2))
+        for n, (key, label) in enumerate(zip(tc.FONT_KEYS, labels)):
+            at_label, at_field = place(n)
+            Label(grid, text=label, bg=PANEL, fg=MUTED, font=FONT_S,
+                  wraplength=wrap, justify=START).grid(**at_label)
             var = tk.StringVar(value=str(st["fonts"][key]))
             self.font_vars[key] = var
             sp = dark_spin(grid, var, tc.PT_MIN, tc.PT_MAX, 0.5, width=5)
-            sp.grid(row=r, column=col + 1, sticky="w", padx=(0, px(12)), pady=px(2))
+            sp.grid(**at_field)
             sp.configure(command=lambda: self._text_change("fonts"))
             var.trace_add("write", lambda *a: self._text_change("fonts"))
 
-        row = tk.Frame(body, bg=PANEL)
-        row.pack(fill="x", pady=(px(8), 0))
         self.var_bold = tk.BooleanVar(value=max(st["weights"].values()) >= 600)
-        dark_check(row, "Bold UI text", self.var_bold,
-                   lambda: self._text_change("fonts")).pack(side="left")
-        flat_button(row, "Set all to 9 pt", lambda: self._set_all_fonts(9.0), small=True).pack(side="right")
-        flat_button(row, "+1 pt", lambda: self._bump_fonts(1.0), small=True).pack(side="right", padx=(0, px(6)))
+        button_flow(body, [
+            dark_check(body, t("text.bold"), self.var_bold, lambda: self._text_change("fonts")),
+            flat_button(body, t("text.bump"), lambda: self._bump_fonts(1.0), small=True),
+            flat_button(body, t("text.set_all"), lambda: self._set_all_fonts(9.0), small=True),
+        ], pady=px(8))
 
         row = tk.Frame(body, bg=PANEL)
         row.pack(fill="x", pady=(px(12), 0))
-        tk.Label(row, text="Desktop icon spacing", bg=PANEL, fg=TEXT, font=FONT).pack(side="left")
-        self.spacing_value = tk.Label(row, text="", bg=PANEL, fg=ACCENT, font=FONT_B)
-        self.spacing_value.pack(side="right")
+        Label(row, text=t("text.spacing"), bg=PANEL, fg=TEXT, font=FONT).pack(side=START)
+        self.spacing_value = Label(row, text="", bg=PANEL, fg=ACCENT, font=FONT_B)
+        self.spacing_value.pack(side=END)
         self.spacing_slider = Slider(
             body, tc.SPACING_MIN, tc.SPACING_MAX, value=st["icon_spacing"], step=1,
             command=lambda v: self._text_change("spacing"))
         self.spacing_slider.pack(fill="x")
-        tk.Label(body, text="Text scale and icon spacing reach most apps immediately; "
-                            "File Explorer and the desktop update after signing out.",
-                 bg=PANEL, fg=MUTED, font=FONT_S, anchor="w",
-                 wraplength=px(340), justify="left").pack(fill="x", pady=(px(6), 0))
+        Label(body, text=t("text.size_hint"),
+                 bg=PANEL, fg=MUTED, font=FONT_S, anchor=W,
+                 wraplength=px(340), justify=START).pack(fill="x", pady=(px(6), 0))
 
         # --- restore -----------------------------------------------------
-        c, body = card(f, "Original Windows settings")
+        c, body = card(f, t("text.original"))
         c.pack(fill="x", **pad)
-        self.text_backup_label = tk.Label(body, text="", bg=PANEL, fg=MUTED, font=FONT_S,
-                                          anchor="w", wraplength=px(340), justify="left")
+        self.text_backup_label = Label(body, text="", bg=PANEL, fg=MUTED, font=FONT_S,
+                                          anchor=W, wraplength=px(340), justify=START)
         self.text_backup_label.pack(fill="x")
-        row = tk.Frame(body, bg=PANEL)
-        row.pack(fill="x", pady=(px(8), 0))
-        flat_button(row, "Restore Windows defaults", self._text_restore,
-                    primary=True, small=True).pack(side="left")
-        flat_button(row, "Re-read from Windows", lambda: self._reload_text_state(True),
-                    small=True).pack(side="left", padx=(px(6), 0))
+        button_flow(body, [
+            flat_button(body, t("text.restore"), self._text_restore, primary=True, small=True),
+            flat_button(body, t("text.reread"), lambda: self._reload_text_state(True), small=True),
+        ], pady=px(8))
         tk.Frame(f, bg=BG, height=px(12)).pack()
 
         self._reload_text_state()
-        self._resync_enabled_sections(st)
 
     @staticmethod
     def _size_matches(a, b):
@@ -820,9 +971,7 @@ class MainWindow:
         if not tc.backup_exists():
             # Re-applying now would let ensure_backup() record the current,
             # possibly already-altered state as the user's original.
-            self.text_error = ("The saved copy of your original Windows settings is missing, "
-                               "so nothing was re-applied. Switch a section off and on to "
-                               "start over.")
+            self.text_error = ("text.err_backup_missing", {}, "")
             self._sync_text_labels()
             return
         if self.cfg["text_rendering_enabled"]:
@@ -885,7 +1034,7 @@ class MainWindow:
         except ValueError:
             size = 9
         self.preview.configure(
-            font=("Segoe UI", size, "bold" if self.var_bold.get() else "normal"),
+            font=(FAMILY, size, "bold" if self.var_bold.get() else "normal"),
             fg=TEXT if (r_on and self.smoothing_seg.index > 0) else MUTED)
         self.contrast_value.configure(fg=ACCENT if r_on else MUTED)
         self.contrast_slider.set_fill(ACCENT if r_on else PANEL3)
@@ -897,22 +1046,21 @@ class MainWindow:
         self.size_toggle.set(s_on)
         if self._text_busy:
             self.text_backup_label.configure(
-                text="Applying to Windows... every open window has to be told, "
-                     "so this takes a moment.", fg=WARN)
-        elif getattr(self, "text_error", ""):
-            self.text_backup_label.configure(text=self.text_error, fg=DANGER)
-        elif tc.backup_exists():
-            live = [n for n, o in (("Rendering", r_on), ("Size", s_on)) if o]
-            state = " and ".join(live) + (" active." if live else "")
+                text=t("text.applying"), fg=WARN)
+        elif self.text_error:
+            key, values, detail = self.text_error
+            if "section" in values:
+                values = dict(values, section=t(values["section"]))
             self.text_backup_label.configure(
-                text=(f"{state} " if live else "Both sections are off, so Windows is using its "
-                                               "own settings. ")
-                     + "Your originals were saved before the first change and Restore puts "
-                       "every value back.", fg=GOOD if live else MUTED)
+                text=(t(key, **values) + " " + detail).rstrip(), fg=DANGER)
+        elif tc.backup_exists():
+            live = [t(k) for k, o in (("text.rendering", r_on), ("text.size", s_on)) if o]
+            state = t("text.active", sections=" + ".join(live)) if live else t("text.inactive")
+            self.text_backup_label.configure(text=state + " " + t("text.backup_saved"),
+                                             fg=GOOD if live else MUTED)
         else:
             self.text_backup_label.configure(
-                text="Nothing changed yet. The current Windows values are saved "
-                     "automatically before the first change you make here.", fg=MUTED)
+                text=t("text.backup_none"), fg=MUTED)
 
     def _set_all_fonts(self, pt):
         self._text_loading = True
@@ -965,12 +1113,11 @@ class MainWindow:
         """Called on the UI thread once the worker finishes a job."""
         if self._text_busy.get(section) == label:
             self._text_busy.pop(section, None)
-        if err:
-            self.text_error = f"{section}: {err}"
-        elif not ok and label == "switch" and section != "all":
-            self.text_error = "No saved copy of your Windows settings yet."
-        elif not ok:
-            self.text_error = f"Windows refused the {label} change."
+        if not ok and not err and label == "switch" and section != "all":
+            self.text_error = ("text.err_no_backup", {}, "")
+        elif err or not ok:
+            name = "text.original" if section == "all" else "text." + section
+            self.text_error = ("text.err_refused", {"section": name}, err or "")
         if label == "restore" and ok:
             self._reload_text_state(True)
         else:
@@ -980,10 +1127,10 @@ class MainWindow:
         """On applies this section's saved values; off puts Windows' own back."""
         pending = self._text_jobs.get(section)
         if pending is not None:      # the switch supersedes a queued edit
-            self.root.after_cancel(pending)
+            self.root.after_cancel(pending[0])
             self._text_jobs[section] = None
         self.cfg[f"text_{section}_enabled"] = bool(on)
-        self.text_error = ""
+        self.text_error = None
         if section == "rendering":
             if on:
                 values = self._collect_rendering()
@@ -1016,9 +1163,9 @@ class MainWindow:
         section = "rendering" if what in self.RENDER_KINDS else "size"
         pending = self._text_jobs.get(section)
         if pending is not None:
-            self.root.after_cancel(pending)
+            self.root.after_cancel(pending[0])
         delay = 500 if what == "fonts" else 250
-        self._text_jobs[section] = self.root.after(delay, lambda: self._text_apply(what))
+        self._text_jobs[section] = (self.root.after(delay, lambda: self._text_apply(what)), what)
 
     def _text_apply(self, what):
         """
@@ -1029,7 +1176,7 @@ class MainWindow:
         rendering = what in self.RENDER_KINDS
         section = "rendering" if rendering else "size"
         self._text_jobs[section] = None
-        self.text_error = ""
+        self.text_error = None
 
         if rendering:
             values = self._collect_rendering()
@@ -1060,11 +1207,11 @@ class MainWindow:
     def _text_restore(self):
         for section, job in list(self._text_jobs.items()):
             if job is not None:
-                self.root.after_cancel(job)
+                self.root.after_cancel(job[0])
                 self._text_jobs[section] = None
         if not tc.backup_exists():
             self.text_backup_label.configure(
-                text="No saved copy found, so nothing was changed.", fg=WARN)
+                text=t("text.no_copy"), fg=WARN)
             return
         # Restoring means "stop managing this", so both switches go off.
         self.cfg["text_rendering_enabled"] = False
@@ -1076,80 +1223,112 @@ class MainWindow:
     # ---------------------------------------------------------- settings tab
     def _build_settings_tab(self):
         f = self.settings_scroll.inner
-        pad = dict(padx=(px(18), px(10)), pady=(px(8), 0))
+        pad = dict(padx=gap(px(18), px(10)), pady=(px(8), 0))
         cfg = self.cfg
 
+        self._build_language_card(f, pad)
+
         # hotkeys
-        c, body = card(f, "Hotkeys")
+        c, body = card(f, t("hotkeys.title"))
         c.pack(fill="x", **pad)
         self.hotkey_vars = {}
-        names = [("warmer", "Warmer"), ("cooler", "Cooler"), ("brighter", "Brighter"),
-                 ("dimmer", "Dimmer"), ("toggle", "Pause"), ("show", "Window")]
-        grid = tk.Frame(body, bg=PANEL)
-        grid.pack(fill="x")
-        for n, (key, label) in enumerate(names):
-            r, col = n % 3, (n // 3) * 2
-            tk.Label(grid, text=label, bg=PANEL, fg=MUTED, font=FONT_S, anchor="w", width=9).grid(row=r, column=col, sticky="w", pady=px(2))
+        names = ("warmer", "cooler", "brighter", "dimmer", "toggle", "show")
+        labels = [t("hotkeys." + key) for key in names]
+        grid, place, wrap = field_grid(body, labels, 14, spin=False)
+        for n, (key, label) in enumerate(zip(names, labels)):
+            at_label, at_field = place(n)
+            Label(grid, text=label, bg=PANEL, fg=MUTED, font=FONT_S,
+                  wraplength=wrap, justify=START).grid(**at_label)
             var = tk.StringVar(value=cfg["hotkeys"].get(key, ""))
             self.hotkey_vars[key] = var
-            dark_entry(grid, var, width=14).grid(row=r, column=col + 1, sticky="ew", padx=(0, px(14)), pady=px(2))
+            dark_entry(grid, var, width=14).grid(**at_field)
         row = tk.Frame(body, bg=PANEL)
         row.pack(fill="x", pady=(px(6), 0))
-        self.hotkey_status = tk.Label(row, text="", bg=PANEL, fg=MUTED, font=FONT_S, anchor="w", wraplength=px(260), justify="left")
-        self.hotkey_status.pack(side="left", fill="x", expand=True)
-        flat_button(row, "Apply hotkeys", self._apply_hotkeys, small=True).pack(side="right")
+        flat_button(row, t("hotkeys.apply"), self._apply_hotkeys, small=True).pack(side=END)
+        self.hotkey_status = Label(row, text="", bg=PANEL, fg=MUTED, font=FONT_S, anchor=W, wraplength=px(200), justify=START)
+        self.hotkey_status.pack(side=START, fill="x", expand=True)
 
         # steps and ranges
-        c, body = card(f, "Steps & ranges")
+        c, body = card(f, t("ranges.title"))
         c.pack(fill="x", **pad)
-        grid = tk.Frame(body, bg=PANEL)
-        grid.pack(fill="x")
         self.setting_vars = {}
         fields = [
-            ("step_temperature", "Warmth step (K)", 10, 1000, 10),
-            ("step_brightness", "Brightness step (%)", 1, 50, 1),
-            ("temperature_min", "Warmest (K)", 1000, 6400, 100),
-            ("temperature_max", "Coolest (K)", 1500, 10000, 100),
-            ("brightness_min", "Darkest (%)", 1, 90, 1),
-            ("transition_ms", "Fade (ms)", 0, 3000, 50),
+            ("step_temperature", 10, 1000, 10),
+            ("step_brightness", 1, 50, 1),
+            ("temperature_min", 1000, 6400, 100),
+            ("temperature_max", 1500, 10000, 100),
+            ("brightness_min", 1, 90, 1),
+            ("transition_ms", 0, 3000, 50),
         ]
-        for n, (key, label, lo, hi, inc) in enumerate(fields):
-            r, col = n % 3, (n // 3) * 2
-            tk.Label(grid, text=label, bg=PANEL, fg=MUTED, font=FONT_S, anchor="w", width=16).grid(row=r, column=col, sticky="w", pady=px(2))
+        labels = [t("ranges." + key) for key, *_ in fields]
+        grid, place, wrap = field_grid(body, labels, 6)
+        for n, ((key, lo, hi, inc), label) in enumerate(zip(fields, labels)):
+            at_label, at_field = place(n)
+            Label(grid, text=label, bg=PANEL, fg=MUTED, font=FONT_S,
+                  wraplength=wrap, justify=START).grid(**at_label)
             var = tk.StringVar(value=str(cfg[key]))
             self.setting_vars[key] = var
-            dark_spin(grid, var, lo, hi, inc, width=6).grid(row=r, column=col + 1, sticky="w", padx=(0, px(12)), pady=px(2))
-        flat_button(body, "Apply", self._apply_settings, small=True).pack(anchor="e", pady=(px(6), 0))
+            dark_spin(grid, var, lo, hi, inc, width=6).grid(**at_field)
+        flat_button(body, t("apply"), self._apply_settings, small=True).pack(anchor=E, pady=(px(6), 0))
 
         # behaviour
-        c, body = card(f, "Behaviour")
+        c, body = card(f, t("behaviour.title"))
         c.pack(fill="x", **pad)
         from .app import get_autostart
         self.var_autostart = tk.BooleanVar(value=get_autostart())
         self.var_minimized = tk.BooleanVar(value=cfg["start_minimized"])
         self.var_close_tray = tk.BooleanVar(value=cfg["close_to_tray"])
-        dark_check(body, "Start with Windows", self.var_autostart,
-                   lambda: self.app.update_settings(autostart=self.var_autostart.get())).pack(anchor="w")
-        dark_check(body, "Start minimized to tray", self.var_minimized,
-                   lambda: self.app.update_settings(start_minimized=self.var_minimized.get())).pack(anchor="w")
-        dark_check(body, "Close button hides to tray (Exit from tray menu)", self.var_close_tray,
-                   lambda: self.app.update_settings(close_to_tray=self.var_close_tray.get())).pack(anchor="w")
+        dark_check(body, t("behaviour.autostart"), self.var_autostart,
+                   lambda: self.app.update_settings(autostart=self.var_autostart.get())).pack(anchor=W)
+        dark_check(body, t("behaviour.minimized"), self.var_minimized,
+                   lambda: self.app.update_settings(start_minimized=self.var_minimized.get())).pack(anchor=W)
+        dark_check(body, t("behaviour.close_to_tray"), self.var_close_tray,
+                   lambda: self.app.update_settings(close_to_tray=self.var_close_tray.get())).pack(anchor=W)
 
         # displays + advanced
-        c, body = card(f, "Displays & advanced")
+        c, body = card(f, t("displays.title"))
         c.pack(fill="x", **pad)
         self.monitor_box = tk.Frame(body, bg=PANEL)
         self.monitor_box.pack(fill="x")
-        row = tk.Frame(body, bg=PANEL)
-        row.pack(fill="x", pady=(px(8), 0))
-        self.unlock_btn = flat_button(row, "Unlock full gamma range", self._unlock, small=True)
-        self.unlock_btn.pack(side="left")
-        flat_button(row, "Reset display", self.app.reset_display, small=True).pack(side="left", padx=(px(6), 0))
-        flat_button(row, "Config folder", lambda: os.startfile(APP_DIR), small=True).pack(side="left", padx=(px(6), 0))
-        self.advanced_status = tk.Label(body, text="", bg=PANEL, fg=MUTED, font=FONT_S, anchor="w",
-                                        wraplength=px(380), justify="left")
+        self.unlock_btn = flat_button(body, t("displays.unlock"), self._unlock, small=True)
+        button_flow(body, [
+            self.unlock_btn,
+            flat_button(body, t("displays.reset"), self.app.reset_display, small=True),
+            flat_button(body, t("displays.config_folder"), lambda: os.startfile(APP_DIR), small=True),
+        ], pady=px(8))
+        self.advanced_status = Label(body, text="", bg=PANEL, fg=MUTED, font=FONT_S, anchor=W,
+                                        wraplength=px(380), justify=START)
         self.advanced_status.pack(fill="x", pady=(px(6), 0))
         tk.Frame(f, bg=BG, height=px(12)).pack()
+
+    def _build_language_card(self, f, pad):
+        # The word "Language" stays visible in English too, for anyone who
+        # lands in a language they cannot read.
+        title = t("language.title")
+        c, body = card(f, title if title == "Language" else f"{title} · Language")
+        c.pack(fill="x", **pad)
+        auto = t("language.auto", name=i18n.LANGUAGES[i18n.system_language()])
+        names = {i18n.AUTO: auto, **i18n.LANGUAGES}
+        var = tk.StringVar(value=self.cfg["language"])
+        self.language_button = flat_button(
+            body, names[self.cfg["language"]] + "  ▾", None, small=True)
+        self.language_button.pack(anchor=W)
+        menu = tk.Menu(self.language_button, tearoff=0, bg=PANEL2, fg=TEXT,
+                       activebackground=ACCENT, activeforeground="#1a1206", selectcolor=ACCENT,
+                       relief="flat", bd=0, font=FONT)
+        for code, name in names.items():
+            # after_idle: the menu must finish closing before the rebuild
+            # destroys the widgets it belongs to
+            menu.add_radiobutton(
+                label=i18n.embed(name), value=code, variable=var,
+                command=lambda c=code: self.root.after_idle(self.app.set_language, c))
+        self.language_var = var          # Tk only keeps a weak hold on it
+
+        def popup():
+            b = self.language_button
+            menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+
+        self.language_button.configure(command=popup)
 
     def _refresh_monitor_list(self):
         for w in self.monitor_box.winfo_children():
@@ -1160,7 +1339,7 @@ class MainWindow:
             self.monitor_vars[m.device] = var
             w, h = m.rect[2], m.rect[3]
             dark_check(self.monitor_box, f"{m.label}  {w}x{h}", var,
-                       lambda d=m.device, v=var: self.app.set_monitor_enabled(d, v.get())).pack(anchor="w")
+                       lambda d=m.device, v=var: self.app.set_monitor_enabled(d, v.get())).pack(anchor=W)
 
     def _apply_hotkeys(self):
         failures = self.app.update_hotkeys({k: v.get().strip() for k, v in self.hotkey_vars.items()})
@@ -1168,10 +1347,11 @@ class MainWindow:
 
     def _show_hotkey_status(self, failures):
         if failures:
-            txt = "Not registered: " + ", ".join(f"{k} ({v})" for k, v in failures.items())
-            self.hotkey_status.configure(text=txt, fg=DANGER)
+            reasons = ", ".join(f"{t('hotkeys.' + name)} ({t(e.key, **e.values)})"
+                                for name, e in failures.items())
+            self.hotkey_status.configure(text=t("hotkeys.failed", list=reasons), fg=DANGER)
         else:
-            self.hotkey_status.configure(text="All hotkeys active.", fg=GOOD)
+            self.hotkey_status.configure(text=t("hotkeys.active"), fg=GOOD)
 
     def _apply_settings(self):
         vals = {}
@@ -1188,9 +1368,9 @@ class MainWindow:
         ok = self.app.unlock_gamma_range()
         if ok:
             self.advanced_status.configure(
-                text="Registry updated. Sign out and back in (or restart) for the full range to take effect.", fg=WARN)
+                text=t("displays.unlock_done"), fg=WARN)
         else:
-            self.advanced_status.configure(text="Unlock cancelled (needs administrator approval).", fg=DANGER)
+            self.advanced_status.configure(text=t("displays.unlock_cancelled"), fg=DANGER)
 
     # ---------------------------------------------------------- events
     def on_event(self, kind):
@@ -1208,17 +1388,19 @@ class MainWindow:
             self.warmth_toggle.set(self.cfg["warmth_enabled"])
             self.dimmer_toggle.set(self.cfg["dimmer_enabled"])
             self.toggle.set(app.enabled)
-            self.toggle_label.configure(text="ON" if app.enabled else "PAUSED", fg=ACCENT if app.enabled else MUTED)
+            self.toggle_label.configure(text=t("on" if app.enabled else "paused"), fg=ACCENT if app.enabled else MUTED)
             self._highlight_presets()
             self._update_status()
         elif kind == "presets":
             self._rebuild_presets()
+            self._fit_height()
         elif kind == "monitors":
             self._refresh_monitor_list()
             self._update_status()
         elif kind == "limited":
             self._update_status()
             self._update_unlock_button()
+            self._fit_height()
         elif kind in ("break", "break_tick"):
             if hasattr(self, "break_countdown"):
                 self._refresh_break()
@@ -1231,20 +1413,20 @@ class MainWindow:
 
     def _update_unlock_button(self):
         if self.app.gamma_unlocked:
-            self.unlock_btn.configure(text="Gamma range: unlocked", state="disabled",
+            self.unlock_btn.configure(text=t("displays.unlocked"), state="disabled",
                                       disabledforeground=GOOD)
         else:
-            self.unlock_btn.configure(text="Unlock full gamma range (admin)", state="normal")
+            self.unlock_btn.configure(text=t("displays.unlock"), state="normal")
 
     def _update_status(self):
         app = self.app
         n = len(app.gamma.monitors)
         active = len(app.gamma.enabled_devices)
-        parts = [f"{active}/{n} display{'s' if n != 1 else ''} active"]
+        parts = [t("status.displays", active=active, total=n)]
         if not app.enabled:
-            parts.append("paused")
+            parts.append(t("status.paused"))
         if app.limited:
-            parts.append("driver limits range: overlay used for extra dimming, unlock in Settings")
+            parts.append(t("status.limited"))
         if app.hotkey_failures:
-            parts.append("some hotkeys failed (see Settings)")
+            parts.append(t("status.hotkeys"))
         self.status.configure(text=" · ".join(parts), fg=WARN if (app.limited or app.hotkey_failures) else MUTED)

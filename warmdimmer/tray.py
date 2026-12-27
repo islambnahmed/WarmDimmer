@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw
 
 from . import APP_NAME
 from .gamma import temperature_hex
+from .i18n import preset_name, t
 
 
 def _hex_to_rgb(h):
@@ -47,19 +48,19 @@ class Tray:
             return lambda icon=None, item=None: self.queue.put(msg)
 
         preset_items = [
-            pystray.MenuItem(p["name"], post("preset", i))
+            pystray.MenuItem(preset_name(p["name"]), post("preset", i))
             for i, p in enumerate(self.get_presets())
-        ] or [pystray.MenuItem("(no presets)", None, enabled=False)]
+        ] or [pystray.MenuItem(t("presets.none"), None, enabled=False)]
 
         return pystray.Menu(
-            pystray.MenuItem("Open Warm Dimmer", post("show"), default=True),
-            pystray.MenuItem("Enabled", post("toggle"),
+            pystray.MenuItem(t("tray.open"), post("show"), default=True),
+            pystray.MenuItem(t("tray.enabled"), post("toggle"),
                              checked=lambda item: bool(self.get_state()["enabled"])),
-            pystray.MenuItem("Presets", pystray.Menu(*preset_items)),
+            pystray.MenuItem(t("presets.title"), pystray.Menu(*preset_items)),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Take a break now", post("break_now")),
+            pystray.MenuItem(t("break.now"), post("break_now")),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Exit", post("exit")),
+            pystray.MenuItem(t("tray.exit"), post("exit")),
         )
 
     def _image(self):
@@ -68,9 +69,9 @@ class Tray:
 
     def _title(self):
         s = self.get_state()
-        head = "paused" if not s["enabled"] else f"{s['temperature']}K / {s['brightness']}%"
+        head = t("status.paused") if not s["enabled"] else f"{s['temperature']}K / {s['brightness']}%"
         nxt = self.get_break()
-        return f"{APP_NAME} - {head}" + (f"\nnext break in {nxt}" if nxt else "")
+        return f"{APP_NAME} - {head}" + ("\n" + t("tray.next_break", time=nxt) if nxt else "")
 
     # -- lifecycle -------------------------------------------------------
     def start(self):

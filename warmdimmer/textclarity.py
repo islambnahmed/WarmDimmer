@@ -64,16 +64,17 @@ DESKTOP_KEY = r"Control Panel\Desktop"
 METRICS_KEY = r"Control Panel\Desktop\WindowMetrics"
 
 # The five fonts inside NONCLIENTMETRICS, plus the icon title font which is
-# fetched separately.  Order here drives the UI.
+# fetched separately.  Order here drives the UI; the names shown are the
+# text.font.* entries in locales/.
 FONT_ELEMENTS = [
-    ("caption", "Title bar", "lfCaptionFont"),
-    ("menu", "Menus", "lfMenuFont"),
-    ("message", "Dialogs", "lfMessageFont"),
-    ("status", "Tooltips / status", "lfStatusFont"),
-    ("smcaption", "Small captions", "lfSmCaptionFont"),
-    ("icon", "Icon labels", None),          # SPI_*ICONTITLELOGFONT
+    ("caption", "lfCaptionFont"),
+    ("menu", "lfMenuFont"),
+    ("message", "lfMessageFont"),
+    ("status", "lfStatusFont"),
+    ("smcaption", "lfSmCaptionFont"),
+    ("icon", None),                                  # SPI_*ICONTITLELOGFONT
 ]
-FONT_KEYS = [k for k, _, _ in FONT_ELEMENTS]
+FONT_KEYS = [k for k, _ in FONT_ELEMENTS]
 
 LF_FACESIZE = 32
 
@@ -198,7 +199,7 @@ def read_state():
                                      ctypes.byref(icon), 0)
 
     fonts, weights, faces = {}, {}, {}
-    for key, _, attr in FONT_ELEMENTS:
+    for key, attr in FONT_ELEMENTS:
         lf = icon if attr is None else getattr(ncm, attr)
         fonts[key] = _pt_from_height(lf.lfHeight, dpi)
         weights[key] = lf.lfWeight
@@ -303,7 +304,7 @@ def apply_fonts(sizes_pt, bold=None, weights=None):
         user32.SystemParametersInfoW(SPI_GETICONTITLELOGFONT, ctypes.sizeof(icon),
                                      ctypes.byref(icon), 0)
 
-        for key, _, attr in FONT_ELEMENTS:
+        for key, attr in FONT_ELEMENTS:
             lf = icon if attr is None else getattr(ncm, attr)
             if key in sizes_pt and sizes_pt[key] is not None:
                 lf.lfHeight = _height_from_pt(_clamp(float(sizes_pt[key]), PT_MIN, PT_MAX), dpi)

@@ -34,25 +34,33 @@ for _c in "abcdefghijklmnopqrstuvwxyz0123456789":
     VK[_c] = ord(_c.upper())
 
 
+class HotkeyError(ValueError):
+    """Carries a translation key, so the reason follows the interface language."""
+
+    def __init__(self, key, /, **values):
+        super().__init__(key)
+        self.key, self.values = key, values
+
+
 def parse_hotkey(text):
-    """'ctrl+alt+up' -> (modifiers, vk).  Raises ValueError on bad input."""
+    """'ctrl+alt+up' -> (modifiers, vk).  Raises HotkeyError on bad input."""
     parts = [p.strip().lower() for p in str(text).replace(" ", "").split("+") if p.strip()]
     if not parts:
-        raise ValueError("empty")
+        raise HotkeyError("hotkeys.err_empty")
     mods, key = 0, None
     for p in parts:
         if p in MODS:
             mods |= MODS[p]
         elif p in VK:
             if key is not None:
-                raise ValueError("two keys")
+                raise HotkeyError("hotkeys.err_two_keys")
             key = VK[p]
         else:
-            raise ValueError(f"unknown key '{p}'")
+            raise HotkeyError("hotkeys.err_unknown", key=p)
     if key is None:
-        raise ValueError("no main key")
+        raise HotkeyError("hotkeys.err_no_key")
     if mods == 0:
-        raise ValueError("needs a modifier (ctrl/alt/shift/win)")
+        raise HotkeyError("hotkeys.err_no_modifier")
     return mods, key
 
 
@@ -62,7 +70,7 @@ class HotkeyManager:
         self._thread = None
         self._tid = None
         self._ready = threading.Event()
-        self.failed = {}      # name -> reason
+        self.failed = {}      # name -> HotkeyError
         self.bindings = {}
 
     def set_bindings(self, bindings):
@@ -90,14 +98,14 @@ class HotkeyManager:
         for name, text in self.bindings.items():
             try:
                 mods, vk = parse_hotkey(text)
-            except ValueError as e:
-                self.failed[name] = str(e)
+            except HotkeyError as e:
+                self.failed[name] = e
                 continue
             if user32.RegisterHotKey(None, next_id, mods | MOD_NOREPEAT, vk):
                 ids[next_id] = name
                 next_id += 1
             else:
-                self.failed[name] = "already in use by another app"
+                self.failed[name] = HotkeyError("hotkeys.err_in_use")
         self._ready.set()
         msg = wt.MSG()
         try:

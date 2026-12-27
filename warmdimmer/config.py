@@ -3,12 +3,15 @@ import copy
 import json
 import os
 
+from .i18n import AUTO, LANGUAGES
+
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "WarmDimmer")
 CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 
 DEFAULTS = {
     "temperature": 4200,
     "brightness": 85,
+    "language": AUTO,         # follow Windows, or a code from i18n.LANGUAGES
     "enabled": True,          # master pause for everything the app does
 
     # Each function owns its own switch, so warmth can run without dimming
@@ -138,6 +141,8 @@ def _clean(key, value):
     """Return a usable value for `key`, or _REJECT to fall back to the default."""
     if key == "presets":
         return _clean_presets(value)
+    if key == "language":
+        return value if value == AUTO or value in tuple(LANGUAGES) else _REJECT
     if key == "hotkeys":
         return _clean_hotkeys(value)
     if key == "text_rendering":
