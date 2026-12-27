@@ -11,7 +11,20 @@
 فبيأثروا على كل حاجة على الشاشة (ألعاب، فيديو، برامج Fullscreen) من غير أي overlay
 ومن غير ما يبطّئوا الجهاز.
 
-## التشغيل
+## التحميل
+
+| النظام | رابط التحميل المباشر |
+|---|---|
+| **ويندوز 10/11** | **[WarmDimmer.exe](https://github.com/islambnahmed/WarmDimmer/releases/latest/download/WarmDimmer.exe)** (31 ميجا، ملف واحد، من غير Python) |
+| **ماك** | مش متاح لسه |
+| **لينكس** | مش متاح لسه |
+
+رابط ويندوز بينزّل آخر إصدار دايماً. الإصدارات القديمة وملاحظات كل إصدار في
+[صفحة الإصدارات](https://github.com/islambnahmed/WarmDimmer/releases).
+
+ملف الـ exe مش موقّع رقمياً، فممكن Windows SmartScreen يظهر لك تحذير أول مرة تشغّله.
+
+## التشغيل من الكود
 
 ```
 pip install -r requirements.txt

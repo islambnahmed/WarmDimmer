@@ -18,7 +18,21 @@ games, video and full-screen apps, with no overlay and no measurable cost.
 
 ![Control tab](docs/control.png)
 
-## Install
+## Download
+
+| System | Direct download |
+|---|---|
+| **Windows 10/11** | **[WarmDimmer.exe](https://github.com/islambnahmed/WarmDimmer/releases/latest/download/WarmDimmer.exe)** (31 MB, one file, no Python needed) |
+| **macOS** | Not available yet |
+| **Linux** | Not available yet |
+
+The Windows link always fetches the newest release. Older versions and release
+notes are on the [releases page](https://github.com/islambnahmed/WarmDimmer/releases).
+
+The `.exe` is not code-signed, so Windows SmartScreen may warn you the first time
+you run it.
+
+## Run from source
 
 Python 3.8 or newer on Windows 10/11.
 
