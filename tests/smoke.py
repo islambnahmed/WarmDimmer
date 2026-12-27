@@ -42,19 +42,76 @@ def settle(app, seconds=0.4):
         time.sleep(0.01)
 
 
+def screen():
+    return (ImageGrab.grab(all_screens=True) if sys.platform == "win32" else
+            ImageGrab.grab()).convert("RGB")
+
+
 def shot(app, name, whole=False):
     settle(app)
     try:
-        image = ImageGrab.grab(all_screens=True) if sys.platform == "win32" else ImageGrab.grab()
+        image = screen()
         if not whole:
             r = app.root
             k = image.width / r.winfo_screenwidth() if sys.platform == "darwin" else 1
             x, y = r.winfo_rootx(), r.winfo_rooty()
             image = image.crop([int(v * k) for v in (x, max(0, y - 32), x + r.winfo_width(),
                                                      y + r.winfo_height())])
+            # A card's background has to be somewhere in a window that was drawn.
+            if not drawn(image):
+                image.save(os.path.join(out, name + "-BLANK.png"))
+                settle(app, 1)
+                note(name + " blank; after another second drawn:", drawn(screen()))
+                check(name + " is drawn", False)
         image.save(os.path.join(out, name + ".png"))
+        return image
     except Exception as e:
         note("no screenshot " + name, repr(e))
+
+
+def drawn(image):
+    small = image.resize((image.width // 4, image.height // 4), 0)
+    data = small.tobytes()
+    pixels = [data[i:i + 3] for i in range(0, len(data), 3)]
+    near = sum(all(abs(a - b) < 9 for a, b in zip(p, (0x1b, 0x1e, 0x26))) for p in pixels)
+    return near > len(pixels) // 40
+
+
+def brightness(image):
+    return sum(image.convert("L").resize((64, 64)).tobytes()) / 4096
+
+
+def press(*names):
+    """Real key presses: the last name is the key, the others are held."""
+    if sys.platform == "darwin":
+        import subprocess
+        code = {"left": 123, "esc": 53}[names[-1]]
+        held = ", ".join({"ctrl": "control down", "alt": "option down"}[n] for n in names[:-1])
+        done = subprocess.run(["osascript", "-e", f'tell application "System Events" to key code {code}'
+                               + (f" using {{{held}}}" if held else "")],
+                              capture_output=True, text=True, timeout=20)
+        if done.returncode:
+            note("cannot press keys here:", done.stderr.strip())
+            return False
+    elif sys.platform == "win32":
+        import ctypes
+        codes = [{"ctrl": 0x11, "alt": 0x12, "left": 0x25, "esc": 0x1B}[n] for n in names]
+        for code in codes:
+            ctypes.windll.user32.keybd_event(code, 0, 1 if code == 0x25 else 0, 0)
+        for code in reversed(codes):
+            ctypes.windll.user32.keybd_event(code, 0, 3 if code == 0x25 else 2, 0)
+    else:
+        from Xlib import X, XK, display
+        from Xlib.ext import xtest
+        d = display.Display()
+        syms = {"ctrl": "Control_L", "alt": "Alt_L", "left": "comma", "esc": "Escape"}
+        codes = [d.keysym_to_keycode(XK.string_to_keysym(syms[n])) for n in names]
+        for code in codes:
+            xtest.fake_input(d, X.KeyPress, code)
+        for code in reversed(codes):
+            xtest.fake_input(d, X.KeyRelease, code)
+        d.sync()
+    return True
 
 
 def ramp_top(device):
@@ -102,9 +159,21 @@ def main():
 
     # overlay, forced: it must show, and let clicks through to what is below
     if system.overlay_supported():
+        app.root.after_cancel(app._reapply_job)       # it would take the overlay away
+        settle(app, 0.5)
+        plain = brightness(screen())
         app.overlay.set(0.5)
-        shot(app, "overlay", whole=True)
+        dimmed = brightness(shot(app, "overlay", whole=True))
         app.overlay.set(0.0)
+        settle(app, 0.5)
+        check("overlay dims", dimmed < plain * 0.8, (plain, dimmed))
+        check("overlay goes away", brightness(screen()) > dimmed, brightness(screen()))
+        app._tick_reapply()
+
+    was = app.temperature
+    if press("ctrl", "alt", "left"):       # on Linux the default is a comma
+        settle(app, 1)
+        check("hotkey pressed for real", app.temperature < was, (was, app.temperature))
 
     app.cfg["break_enabled"] = True
     app.breaks.reset()
@@ -118,10 +187,18 @@ def main():
                 getattr(app.window, tab + "_scroll").canvas.yview_moveto(1)
                 shot(app, f"{language}-{tab}-end")
         app.take_break_now()
-        settle(app, 0.5)
+        settle(app, 1.2)
         shot(app, f"{language}-break-screen", whole=True)
-        app._skip_break()
+        if language == languages[0] and press("esc"):
+            settle(app, 0.8)
+            check("Esc skips the break", not app.break_screen.visible)
+        if app.break_screen.visible:
+            app._skip_break()
         settle(app)
+        for again in range(3):                         # redrawn on the same tab
+            app.window._show_tab("control")
+            app.set_language(language)
+            shot(app, f"{language}-control-again")
 
     # window and commands
     app.hide_window()

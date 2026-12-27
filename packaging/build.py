@@ -31,6 +31,8 @@ def run(*command):
 def pyinstaller(name, *options):
     run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed",
         "--name", name, "--add-data", "warmdimmer/locales:warmdimmer/locales",
+        # Pillow loads this by name when it hands an image to Tk
+        "--hidden-import", "PIL._tkinter_finder",
         *options, "WarmDimmer.pyw")
 
 

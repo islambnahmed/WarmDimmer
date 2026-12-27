@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:            # a newer push replaces the one still building
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     strategy:

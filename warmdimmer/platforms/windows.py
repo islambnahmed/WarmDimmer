@@ -127,7 +127,8 @@ def get_autostart():
 
 def set_autostart(enabled):
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0,     # a new account
+                                winreg.KEY_SET_VALUE) as k:              # may not have it
             if enabled:
                 winreg.SetValueEx(k, RUN_VALUE, 0, winreg.REG_SZ, autostart_command())
             else:
@@ -481,6 +482,10 @@ class OverlayWindow:
 
 def prepare_break_window(top):
     pass
+
+
+def raise_break_window(top):
+    top.attributes("-topmost", True)
 
 
 # --------------------------------------------------------------------- tray

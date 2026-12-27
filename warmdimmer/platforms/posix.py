@@ -4,6 +4,7 @@ import os
 import socket
 import sys
 import threading
+import zlib
 
 COMMANDS = ("show", "toggle", "warmer", "cooler", "brighter", "dimmer", "break", "quit")
 
@@ -23,7 +24,12 @@ def launch_command():
 
 
 def _socket_path(folder):
-    return os.path.join(folder, "running.sock")
+    path = os.path.join(folder, "running.sock")
+    if len(os.fsencode(path)) < 100:
+        return path
+    # Socket addresses are limited to about 104 bytes; a long home folder
+    # name gets a short stand-in.
+    return f"/tmp/warmdimmer-{os.getuid()}-{zlib.crc32(os.fsencode(folder)):08x}.sock"
 
 
 def acquire_single_instance(folder):

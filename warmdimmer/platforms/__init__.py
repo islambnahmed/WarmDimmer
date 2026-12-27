@@ -11,7 +11,7 @@ module per system with the same names in each:
   range_unlocked, request_range_unlock
   MODS, KEYS, HotkeyBackend
   idle_seconds, busy_on_screen
-  overlay_supported, OverlayWindow, prepare_break_window
+  overlay_supported, OverlayWindow, prepare_break_window, raise_break_window
   tray_backend, start_tray, stop_tray, notify
   show_window, hide_window, dark_title_bar, open_folder
 

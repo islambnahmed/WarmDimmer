@@ -728,8 +728,9 @@ class MainWindow:
 
     def _fit_status(self, width):
         """Wrap to whatever the button beside it leaves free."""
-        if width > px(60) and int(str(self.status.cget("wraplength"))) != width:
-            self.status.configure(wraplength=width)
+        wrap = width - px(6)             # the label's own border, and some air
+        if wrap > px(60) and int(str(self.status.cget("wraplength"))) != wrap:
+            self.status.configure(wraplength=wrap)
 
     def _rebuild_presets(self):
         for w in self.preset_grid.winfo_children():

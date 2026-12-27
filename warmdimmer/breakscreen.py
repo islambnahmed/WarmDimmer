@@ -122,7 +122,7 @@ class BreakScreen:
             frac = max(0.0, min(1.0, seconds_left / self.total))
             self.canvas.itemconfigure(self.arc, extent=-359.9 * frac)
             for top in self.windows:
-                top.attributes("-topmost", True)
+                system.raise_break_window(top)
         except tk.TclError:
             pass
 

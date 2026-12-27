@@ -367,11 +367,18 @@ def prepare_break_window(top):
     title = f"warmdimmer-break-{id(top)}"
     top.title(title)
     top.update_idletasks()
-    for w in AppKit.NSApplication.sharedApplication().windows():
-        if w.title() == title:
-            w.setLevel_(_SCREEN_SAVER_LEVEL)
-            w.setCollectionBehavior_(_EVERY_SPACE)
-    AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+    app = AppKit.NSApplication.sharedApplication()
+    top.native = [w for w in app.windows() if w.title() == title]
+    for w in top.native:
+        w.setCollectionBehavior_(_EVERY_SPACE)
+    raise_break_window(top)
+    app.activateIgnoringOtherApps_(True)
+
+
+def raise_break_window(top):
+    # Not through Tk: its -topmost is a level below the menu bar.
+    for w in top.native:
+        w.setLevel_(_SCREEN_SAVER_LEVEL)
 
 
 # --------------------------------------------------------------------- tray

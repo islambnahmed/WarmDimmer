@@ -609,6 +609,10 @@ def prepare_break_window(top):
     pass
 
 
+def raise_break_window(top):
+    top.attributes("-topmost", True)
+
+
 # --------------------------------------------------------------------- tray
 def tray_backend():
     from . import sni
