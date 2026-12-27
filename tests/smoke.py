@@ -58,10 +58,10 @@ def shot(app, name, whole=False):
             image = image.crop([int(v * k) for v in (x, max(0, y - 32), x + r.winfo_width(),
                                                      y + r.winfo_height())])
             # A card's background has to be somewhere in a window that was drawn.
-            if not drawn(image):
+            if not drawn(app, image):
                 image.save(os.path.join(out, name + "-BLANK.png"))
                 settle(app, 1)
-                note(name + " blank; after another second drawn:", drawn(screen()))
+                note(name + " blank; after another second drawn:", drawn(app, screen()))
                 check(name + " is drawn", False)
         image.save(os.path.join(out, name + ".png"))
         return image
@@ -69,11 +69,15 @@ def shot(app, name, whole=False):
         note("no screenshot " + name, repr(e))
 
 
-def drawn(image):
+def drawn(app, image):
+    # as it looks through the overlay, where the screen needs one
+    alpha, tint = app.overlay._wanted(app.gamma.monitors[0].device)
+    card = [c * (1 - alpha) + int(tint[i:i + 2], 16) * alpha
+            for c, i in zip((0x1b, 0x1e, 0x26), (1, 3, 5))]
     small = image.resize((image.width // 4, image.height // 4), 0)
     data = small.tobytes()
     pixels = [data[i:i + 3] for i in range(0, len(data), 3)]
-    near = sum(all(abs(a - b) < 9 for a, b in zip(p, (0x1b, 0x1e, 0x26))) for p in pixels)
+    near = sum(all(abs(a - b) < 9 for a, b in zip(p, card)) for p in pixels)
     return near > len(pixels) // 40
 
 
