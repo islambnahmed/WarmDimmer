@@ -1,0 +1,47 @@
+# A button for the Actions page: put the downloads that were already built and
+# tested for a tag on its release.  Only a person starts it.
+name: Put the files on a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release
+        default: v1.2.0
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Find the build of this release
+        id: build
+        run: |
+          commit=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          run=$(gh api "repos/$GH_REPO/actions/workflows/build.yml/runs?head_sha=$commit&status=success" --jq '.workflow_runs[0].id // empty')
+          [ -n "$run" ] || { echo "No successful build of $TAG yet"; exit 1; }
+          echo "Build $run of $commit"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v6
+        with:
+          run-id: ${{ steps.build.outputs.run }}
+          github-token: ${{ github.token }}
+          pattern: WarmDimmer-*
+          path: files
+          merge-multiple: true
+      - name: Upload
+        run: |
+          cd files
+          for name in WarmDimmer.exe WarmDimmer-mac-arm64.dmg WarmDimmer-mac-x86_64.dmg WarmDimmer-linux.deb WarmDimmer-linux.tar.gz; do
+            [ -s "$name" ] || { echo "$name is missing"; exit 1; }
+          done
+          sha256sum WarmDimmer* | tee SHA256SUMS.txt
+          gh release upload "$TAG" --clobber WarmDimmer* SHA256SUMS.txt
