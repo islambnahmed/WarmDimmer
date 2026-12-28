@@ -93,5 +93,8 @@ jobs:
         run: |
           grep -q "__version__ = \"${TAG#v}\"" warmdimmer/__init__.py ||
             { echo "The tag does not match __version__"; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG already has a release: it was drafted by hand"; exit 0
+          fi
           (cd files && sha256sum * > SHA256SUMS.txt)
           gh release create "$TAG" --draft --generate-notes --title "Warm Dimmer ${TAG#v}" files/*
