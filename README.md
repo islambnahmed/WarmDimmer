@@ -27,7 +27,7 @@ games, video and full-screen apps, with no overlay and no measurable cost.
 
 | System | Direct download |
 |---|---|
-| **Windows 10/11** | **[WarmDimmer.exe](https://github.com/islambnahmed/WarmDimmer/releases/latest/download/WarmDimmer.exe)** (31 MB, one file, no Python needed) |
+| **Windows 10/11** | **[WarmDimmer.exe](https://github.com/islambnahmed/WarmDimmer/releases/latest/download/WarmDimmer.exe)** (20 MB, one file, no Python needed) |
 | **Mac, Apple silicon** (M1 and later) | **[WarmDimmer-mac-arm64.dmg](https://github.com/islambnahmed/WarmDimmer/releases/latest/download/WarmDimmer-mac-arm64.dmg)** |
 | **Mac, Intel** | **[WarmDimmer-mac-x86_64.dmg](https://github.com/islambnahmed/WarmDimmer/releases/latest/download/WarmDimmer-mac-x86_64.dmg)** |
 | **Ubuntu 22.04+, Debian 12+, Mint 21+** | **[WarmDimmer-linux.deb](https://github.com/islambnahmed/WarmDimmer/releases/latest/download/WarmDimmer-linux.deb)** |

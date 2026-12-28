@@ -18,7 +18,7 @@
 
 | النظام | رابط التحميل المباشر |
 |---|---|
-| **ويندوز 10/11** | **[WarmDimmer.exe](https://github.com/islambnahmed/WarmDimmer/releases/latest/download/WarmDimmer.exe)** (31 ميجا، ملف واحد، من غير Python) |
+| **ويندوز 10/11** | **[WarmDimmer.exe](https://github.com/islambnahmed/WarmDimmer/releases/latest/download/WarmDimmer.exe)** (20 ميجا، ملف واحد، من غير Python) |
 | **ماك M1 أو أحدث** | **[WarmDimmer-mac-arm64.dmg](https://github.com/islambnahmed/WarmDimmer/releases/latest/download/WarmDimmer-mac-arm64.dmg)** |
 | **ماك Intel** | **[WarmDimmer-mac-x86_64.dmg](https://github.com/islambnahmed/WarmDimmer/releases/latest/download/WarmDimmer-mac-x86_64.dmg)** |
 | **Ubuntu 22.04+ / Debian 12+ / Mint 21+** | **[WarmDimmer-linux.deb](https://github.com/islambnahmed/WarmDimmer/releases/latest/download/WarmDimmer-linux.deb)** |
